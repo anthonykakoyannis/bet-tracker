@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bet Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2a5e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231478ff'/%3E%3Crect x='14' y='36' width='8' height='14' rx='3' fill='white'/%3E%3Crect x='28' y='26' width='8' height='24' rx='3' fill='white'/%3E%3Crect x='42' y='14' width='8' height='36' rx='3' fill='%2338e07b'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#eef1f6; --card:#fff; --line:#dfe5ec; --line2:#eef2f6;
+  --ink:#0f1b2d; --muted:#5d6b7e; --faint:#8a97a8;
+  --blue:#1478ff; --blue-d:#0b5ed7; --blue-l:#e8f1ff;
+  --green:#0d8a3e; --green-l:#e5f6ec; --red:#d42f2f; --red-l:#fdecec;
+  --amber:#c98200; --amber-l:#fff5df; --gray-l:#f1f3f6;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:0 20px;height:60px;background:linear-gradient(90deg,#0a2a5e,#1257c9);color:#fff;box-shadow:0 2px 10px rgba(10,30,70,.25)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:.2px;white-space:nowrap}
+.brand svg{width:28px;height:28px}
+.tabs{display:flex;gap:4px;height:100%}
+.tab{background:none;border:0;color:rgba(255,255,255,.72);padding:0 14px;font-weight:600;border-bottom:3px solid transparent;height:100%;display:flex;align-items:center;gap:7px}
+.tab:hover{color:#fff}
+.tab.on{color:#fff;border-bottom-color:#5fd18b}
+.count{background:rgba(255,255,255,.18);border-radius:10px;padding:1px 8px;font-size:12px}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.live-status{font-size:12.5px;color:rgba(255,255,255,.85);display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap;padding:6px 10px;border-radius:8px}
+.live-status:hover{background:rgba(255,255,255,.1)}
+.live-status .pip{width:8px;height:8px;border-radius:50%;background:#5fd18b;box-shadow:0 0 0 0 rgba(95,209,139,.7);animation:pulse 2s infinite}
+.live-status.idle .pip{background:#9fb3cc;animation:none}
+.live-status.err .pip{background:#ffb020;animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(95,209,139,.6)}70%{box-shadow:0 0 0 8px rgba(95,209,139,0)}100%{box-shadow:0 0 0 0 rgba(95,209,139,0)}}
+.btn{border:1px solid transparent;border-radius:10px;padding:8px 14px;font-weight:600;font-size:13.5px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.primary{background:#fff;color:var(--blue-d)}
+.btn.primary:hover{background:#eaf2ff}
+.btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.25)}
+.btn.ghost:hover{background:rgba(255,255,255,.2)}
+.btn.blue{background:var(--blue);color:#fff}
+.btn.blue:hover{background:var(--blue-d)}
+.btn.blue:disabled{background:#9dbdf0;cursor:default}
+.btn.plain{background:#fff;color:var(--ink);border-color:var(--line)}
+.btn.plain:hover{background:var(--gray-l)}
+.btn.danger{background:#fff;color:var(--red);border-color:#f2c7c7}
+.icon-btn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;width:36px;height:36px;border-radius:10px;font-size:17px;display:grid;place-items:center}
+.icon-btn:hover{background:rgba(255,255,255,.22)}
+
+main{max-width:1240px;margin:0 auto;padding:20px}
+.summary{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;min-width:150px;flex:1}
+.stat .k{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.stat .v{font-size:22px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+.stat .v.pos{color:var(--green)} .stat .v.neg{color:var(--red)}
+.filters{display:flex;gap:8px;margin:-4px 0 16px;align-items:center}
+.seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:7px;font-weight:600;color:var(--muted);font-size:13px}
+.seg button.on{background:var(--blue-l);color:var(--blue-d)}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));gap:16px;align-items:start}
+@media (max-width:1000px){.cards{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 2px rgba(16,30,54,.04);overflow:hidden}
+.card.s-won{border-color:#9fd8b5}
+.card.s-lost{border-color:#f0c2c2}
+.card-head{padding:14px 16px 12px;display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid var(--line2)}
+.card-title{font-weight:700;font-size:15.5px;display:flex;align-items:center;gap:8px}
+.odds{font-weight:700;color:var(--blue-d);font-size:14px}
+.card-meta{font-size:12.5px;color:var(--muted);margin-top:3px}
+.card-meta b{color:var(--ink);font-weight:600}
+.chip{margin-left:auto;font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.chip.live{background:var(--blue-l);color:var(--blue-d)}
+.chip.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue);animation:pulseb 1.6s infinite}
+@keyframes pulseb{50%{opacity:.25}}
+.chip.pending{background:var(--gray-l);color:var(--muted)}
+.chip.won{background:var(--green-l);color:var(--green)}
+.chip.lost{background:var(--red-l);color:var(--red)}
+.chip.push,.chip.void{background:var(--gray-l);color:var(--muted)}
+.payout{padding:10px 16px;display:flex;gap:18px;font-size:13px;color:var(--muted);background:#fafbfd;border-top:1px solid var(--line2)}
+.payout b{color:var(--ink);font-variant-numeric:tabular-nums}
+.payout .won b{color:var(--green)} .payout .lost b{color:var(--red)}
+.card-foot{display:flex;gap:4px;padding:6px 10px;border-top:1px solid var(--line2);justify-content:flex-end}
+.link{background:none;border:0;color:var(--muted);font-size:12.5px;font-weight:600;padding:5px 8px;border-radius:7px}
+.link:hover{background:var(--gray-l);color:var(--ink)}
+.link.del:hover{color:var(--red);background:var(--red-l)}
+.ticketno{font-size:11.5px;color:var(--faint);margin-right:auto;align-self:center;padding-left:6px}
+
+/* legs */
+.legs{padding:6px 16px 4px}
+.leg{display:flex;gap:12px;position:relative}
+.rail{width:22px;flex:none;display:flex;flex-direction:column;align-items:center;padding-top:14px}
+.leg:not(:last-child) .rail::after{content:"";flex:1;width:2px;background:var(--line);margin-top:4px;margin-bottom:-14px}
+.dot{width:20px;height:20px;border-radius:50%;border:2px solid #c4ccd7;background:#fff;flex:none;display:grid;place-items:center}
+.dot svg{width:12px;height:12px}
+.r-live .dot{border-color:var(--blue);box-shadow:0 0 0 3px rgba(20,120,255,.15)}
+.r-hit .dot{background:var(--green);border-color:var(--green)}
+.r-lost .dot{background:var(--red);border-color:var(--red)}
+.r-push .dot,.r-void .dot{background:#9aa6b5;border-color:#9aa6b5}
+.leg-main{flex:1;min-width:0;padding:12px 0 12px;border-bottom:1px solid var(--line2)}
+.leg:last-child .leg-main{border-bottom:0}
+.leg-head{display:flex;align-items:flex-start;gap:10px}
+.leg-title{font-weight:700;font-size:14.5px}
+.leg-sub{font-size:13px;color:var(--muted);margin-top:1px}
+.leg-sport{font-size:10.5px;font-weight:700;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;vertical-align:2px}
+.leg-val{margin-left:auto;text-align:right;white-space:nowrap}
+.leg-val .big{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.leg-val .small{font-size:12px;color:var(--muted);font-weight:600}
+.r-hit .leg-val .big{color:var(--green)} .r-lost .leg-val .big{color:var(--red)}
+.status-pill{font-size:12px;font-weight:700;padding:4px 9px;border-radius:8px;white-space:nowrap}
+.status-pill.good{background:var(--green-l);color:var(--green)}
+.status-pill.bad{background:var(--red-l);color:var(--red)}
+.status-pill.even{background:var(--amber-l);color:var(--amber)}
+.status-pill.wait{background:var(--gray-l);color:var(--muted)}
+
+.meter{position:relative;height:8px;background:#e7ebf1;border-radius:6px;margin:10px 0 5px;overflow:visible}
+.meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#4c9bff,var(--blue));transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.r-hit .meter .fill{background:var(--green)}
+.r-lost .meter .fill{background:var(--red)}
+.meter.under .fill{background:linear-gradient(90deg,#7ccf9c,#e2b13c)}
+.meter.under.danger .fill{background:var(--amber)}
+.meter .goal{position:absolute;right:-1px;top:-4px;bottom:-4px;width:2px;background:#9aa6b5;border-radius:2px}
+.meter-lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.game{font-size:12px;color:var(--muted);margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.game .ldot{width:6px;height:6px;border-radius:50%;background:var(--red);animation:pulseb 1.4s infinite}
+.game b{color:var(--ink);font-weight:600}
+.note{font-size:12px;color:var(--amber);margin-top:5px}
+.compact .leg-main{padding:8px 0}
+.compact .rail{padding-top:10px}
+
+.empty{text-align:center;padding:70px 20px;color:var(--muted);background:#fff;border:1px dashed #c9d3df;border-radius:var(--r);grid-column:1/-1}
+.empty h3{color:var(--ink);margin:0 0 6px;font-size:18px}
+.empty .row{display:flex;gap:10px;justify-content:center;margin-top:16px}
+
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+.modal{background:#fff;border-radius:16px;width:100%;max-width:760px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.modal.sm{max-width:460px}
+.modal-h{padding:16px 20px;border-bottom:1px solid var(--line2);display:flex;align-items:center}
+.modal-h h2{font-size:17px;margin:0}
+.modal-h .x{margin-left:auto;background:none;border:0;font-size:22px;color:var(--muted);width:32px;height:32px;border-radius:8px}
+.modal-h .x:hover{background:var(--gray-l)}
+.modal-b{padding:18px 20px}
+.modal-f{padding:14px 20px;border-top:1px solid var(--line2);display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.modal-f .left{margin-right:auto;color:var(--muted);font-size:12.5px}
+.drop{border:2px dashed #b9c7d9;border-radius:14px;padding:34px 20px;text-align:center;color:var(--muted);background:#f8fafd;transition:.15s}
+.drop.over{border-color:var(--blue);background:var(--blue-l)}
+.drop b{color:var(--ink)}
+.drop img{max-width:100%;max-height:320px;border-radius:8px;border:1px solid var(--line);margin-top:4px}
+.callout{background:var(--amber-l);border:1px solid #f1dca8;color:#7a5600;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+.callout.err{background:var(--red-l);border-color:#f2c7c7;color:#8f1d1d}
+.spinner{width:34px;height:34px;border:3px solid var(--blue-l);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;margin:10px auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+.review{display:flex;flex-direction:column;gap:10px}
+.rv{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;gap:12px;align-items:flex-start}
+.rv.dup{opacity:.6}
+.rv input[type=checkbox]{width:18px;height:18px;margin-top:2px;accent-color:var(--blue)}
+.rv .rv-body{flex:1;min-width:0}
+.rv .rv-top{font-weight:700;display:flex;gap:8px;align-items:center}
+.rv ul{margin:6px 0 0;padding-left:18px;color:var(--ink);font-size:13px}
+.rv ul li{margin:2px 0}
+.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--amber-l);color:var(--amber)}
+
+.form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld label{font-size:12px;font-weight:600;color:var(--muted)}
+.fld input,.fld select{border:1px solid #cfd8e3;border-radius:9px;padding:8px 10px;background:#fff;min-width:0;width:100%}
+.fld input:focus,.fld select:focus{outline:2px solid rgba(20,120,255,.35);border-color:var(--blue)}
+.span2{grid-column:span 2}
+.span4{grid-column:1/-1}
+.leg-ed{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;background:#fbfcfe}
+.leg-ed-h{display:flex;align-items:center;margin-bottom:10px;font-weight:700;font-size:13px}
+.leg-ed-h .link{margin-left:auto}
+.section-h{font-weight:700;margin:18px 0 0;font-size:14px;display:flex;align-items:center}
+.section-h .btn{margin-left:auto}
+.set-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2)}
+.set-row:last-child{border-bottom:0}
+.set-row .lbl{flex:1}
+.set-row .lbl small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.switch{position:relative;width:40px;height:22px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#c9d2dd;border-radius:22px;transition:.2s;cursor:pointer}
+.switch span::before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--blue)}
+.switch input:checked+span::before{transform:translateX(18px)}
+.settle-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.settle-grid .btn{justify-content:center;padding:12px}
+
+/* phone */
+.syncline{font-size:12.5px;color:var(--muted);margin:-6px 0 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.syncline.err{color:var(--red)}
+.syncline button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:600;color:var(--blue-d)}
+body.phone #btnManual, body.phone #btnImport, body.phone .card-foot .link{display:none}
+.phone-box{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfcfe;margin-top:8px}
+.phone-box ol{margin:6px 0 10px;padding-left:20px;line-height:1.6}
+.phone-box a{color:var(--blue-d)}
+.copyrow{display:flex;gap:8px;margin:8px 0}
+.copyrow input{flex:1;border:1px solid #cfd8e3;border-radius:9px;padding:8px 10px;font-size:12.5px;background:#fff}
+.progress-msg{font-size:13px;margin-top:8px;color:var(--muted)}
+.progress-msg.err{color:var(--red)}
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(460px,100%),1fr))}
+@media (max-width:640px){
+  .topbar{height:auto;flex-wrap:wrap;padding:10px 14px 0;gap:6px 10px;padding-top:max(10px,env(safe-area-inset-top))}
+  .brand{font-size:16px}
+  .top-right{margin-left:auto}
+  .tabs{order:3;width:100%;height:42px}
+  .tab{flex:1;justify-content:center}
+  .live-status{padding:4px 6px}
+  main{padding:12px}
+  .summary{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stat{min-width:0;padding:10px 12px}
+  .stat .v{font-size:18px}
+  .card-head{padding:12px 14px 10px}
+  .legs{padding:4px 14px 2px}
+  .payout{padding:9px 14px;gap:12px;flex-wrap:wrap}
+  .leg-val .big{font-size:18px}
+  .overlay{padding:12px 8px}
+  .form-grid{grid-template-columns:1fr 1fr}
+  #toasts{left:10px;right:10px;align-items:stretch}
+  .toast{max-width:none;min-width:0}
+}
+
+/* toasts */
+#toasts{position:fixed;right:18px;bottom:18px;z-index:80;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.toast{background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 14px;min-width:280px;max-width:380px;border-left:5px solid var(--blue);animation:tin .3s ease}
+.toast.hit,.toast.won{border-left-color:var(--green)}
+.toast.lost{border-left-color:var(--red)}
+.toast b{display:block;margin-bottom:2px}
+.toast span{color:var(--muted);font-size:13px}
+@keyframes tin{from{transform:translateY(12px);opacity:0}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#fff" fill-opacity=".14"/><rect x="14" y="36" width="8" height="14" rx="3" fill="#fff"/><rect x="28" y="26" width="8" height="24" rx="3" fill="#fff"/><rect x="42" y="14" width="8" height="36" rx="3" fill="#5fd18b"/></svg>
+    Bet Tracker
+  </div>
+  <nav class="tabs">
+    <button class="tab on" data-tab="active">Active <span class="count" id="cntActive">0</span></button>
+    <button class="tab" data-tab="settled">Settled <span class="count" id="cntSettled">0</span></button>
+  </nav>
+  <div class="top-right">
+    <span id="liveStatus" class="live-status idle" title="Click to refresh now"><span class="pip"></span><span id="liveText">Starting…</span></span>
+    <button class="btn ghost" id="btnManual">+ Enter a bet</button>
+    <button class="btn primary" id="btnImport">Add from screenshot</button>
+    <button class="icon-btn" id="btnSettings" title="Settings">⚙</button>
+  </div>
+</header>
+<main>
+  <section id="viewActive">
+    <div class="syncline" id="syncLine" hidden></div>
+    <div class="summary" id="summaryActive"></div>
+    <div class="cards" id="cardsActive"></div>
+  </section>
+  <section id="viewSettled" hidden>
+    <div class="summary" id="summarySettled"></div>
+    <div class="filters">
+      <div class="seg" id="histFilter">
+        <button data-f="today">Today</button><button data-f="7">7 days</button><button data-f="30">30 days</button><button data-f="all" class="on">All time</button>
+      </div>
+    </div>
+    <div class="cards" id="cardsSettled"></div>
+  </section>
+</main>
+<div id="modalRoot"></div>
+<div id="toasts"></div>
+
+<script>
+'use strict';
+/* ============================== basics ============================== */
+const API = 'https://site.api.espn.com/apis/site/v2/sports';
+const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const money = n => (n < 0 ? '-' : '') + '$' + Math.abs(+n || 0).toFixed(2);
+const clone = o => JSON.parse(JSON.stringify(o));
+const FINAL = ['hit', 'lost', 'push', 'void'];
+
+const SPORTS = {
+  nfl:   { label: 'NFL',   path: 'football/nfl' },
+  nba:   { label: 'NBA',   path: 'basketball/nba' },
+  ncaab: { label: 'NCAAB', path: 'basketball/mens-college-basketball' },
+};
+const NFL_STATS = {
+  passingYards: 'Passing Yards', passingTDs: 'Passing TDs', completions: 'Completions', passAttempts: 'Pass Attempts',
+  interceptions: 'Interceptions Thrown', rushingYards: 'Rushing Yards', rushingAttempts: 'Rushing Attempts',
+  rushingTDs: 'Rushing TDs', longestRush: 'Longest Rush', receptions: 'Receptions', receivingYards: 'Receiving Yards',
+  receivingTDs: 'Receiving TDs', longestReception: 'Longest Reception', rushRecYards: 'Rush + Rec Yards',
+  passRushYards: 'Pass + Rush Yards', anytimeTD: 'Touchdowns (rush/rec/return)',
+};
+const BB_STATS = {
+  points: 'Points', rebounds: 'Rebounds', assists: 'Assists', threes: '3-Pointers Made', steals: 'Steals',
+  blocks: 'Blocks', turnovers: 'Turnovers', pra: 'Pts + Reb + Ast', pr: 'Pts + Reb', pa: 'Pts + Ast',
+  ra: 'Reb + Ast', stocks: 'Steals + Blocks',
+};
+const LEG_TYPES = { prop: 'Player prop', spread: 'Spread', moneyline: 'Moneyline', total: 'Game total', teamtotal: 'Team total' };
+const statsFor = sp => sp === 'nfl' ? NFL_STATS : BB_STATS;
+const statName = l => statsFor(l.sport)[l.stat] || l.stat || 'Stat';
+
+const NFL_TEAMS = ['Arizona Cardinals','Atlanta Falcons','Baltimore Ravens','Buffalo Bills','Carolina Panthers','Chicago Bears','Cincinnati Bengals','Cleveland Browns','Dallas Cowboys','Denver Broncos','Detroit Lions','Green Bay Packers','Houston Texans','Indianapolis Colts','Jacksonville Jaguars','Kansas City Chiefs','Las Vegas Raiders','Los Angeles Chargers','Los Angeles Rams','Miami Dolphins','Minnesota Vikings','New England Patriots','New Orleans Saints','New York Giants','New York Jets','Philadelphia Eagles','Pittsburgh Steelers','San Francisco 49ers','Seattle Seahawks','Tampa Bay Buccaneers','Tennessee Titans','Washington Commanders'];
+const NBA_TEAMS = ['Atlanta Hawks','Boston Celtics','Brooklyn Nets','Charlotte Hornets','Chicago Bulls','Cleveland Cavaliers','Dallas Mavericks','Denver Nuggets','Detroit Pistons','Golden State Warriors','Houston Rockets','Indiana Pacers','LA Clippers','Los Angeles Lakers','Memphis Grizzlies','Miami Heat','Milwaukee Bucks','Minnesota Timberwolves','New Orleans Pelicans','New York Knicks','Oklahoma City Thunder','Orlando Magic','Philadelphia 76ers','Phoenix Suns','Portland Trail Blazers','Sacramento Kings','San Antonio Spurs','Toronto Raptors','Utah Jazz','Washington Wizards'];
+// sportsbook abbreviations that differ from ESPN's
+const ALIAS = { nos:'no', nop:'no', nor:'no', jac:'jax', was:'wsh', gsw:'gs', nyk:'ny', sas:'sa', pho:'phx', uta:'utah', lvr:'lv', oak:'lv', kcc:'kc', tbb:'tb', sfo:'sf', gbp:'gb', nep:'ne', bkn:'bkn', bro:'bkn' };
+
+/* ============================== state ============================== */
+const S = {
+  tickets: [],
+  settings: { apiKey: '', model: 'claude-sonnet-5-5', pollSec: 20, sound: true, notify: true },
+};
+let hasServer = false;
+const PHONE = new URLSearchParams(location.search).has('phone') ||
+  (location.protocol === 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname));
+const LS_KEY = PHONE ? 'bettracker_phone' : 'bettracker';
+let GIST_ID = '';
+if (PHONE) {
+  const m = location.hash.match(/g=([0-9a-f]+)/i);
+  if (m) { try { localStorage.setItem('bt_gist', m[1]); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+  try { GIST_ID = localStorage.getItem('bt_gist') || ''; } catch (e) {}
+}
+
+async function load() {
+  let data = null;
+  if (!PHONE) {
+    try {
+      const r = await fetch('/data', { cache: 'no-store' });
+      if (r.ok) { hasServer = true; const t = await r.text(); if (t.trim()) data = JSON.parse(t); }
+    } catch (e) {}
+  }
+  if (!data || !data.tickets) {
+    try { data = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) {}
+  }
+  if (data) {
+    S.tickets = Array.isArray(data.tickets) ? data.tickets : [];
+    Object.assign(S.settings, data.settings || {});
+  }
+}
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const json = JSON.stringify(S);
+    try { localStorage.setItem(LS_KEY, json); } catch (e) {}
+    if (hasServer) { try { await fetch('/data', { method: 'POST', headers: { 'content-type': 'application/json' }, body: json }); } catch (e) {} }
+    if (!PHONE) schedulePush();
+  }, 300);
+}
+
+/* ============================== phone sync (GitHub) ============================== */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function gh(method, path, body) {
+  const url = 'https://api.github.com' + path;
+  const opts = { method, cache: 'no-store', headers: { authorization: 'Bearer ' + (S.settings.ghToken || '').trim(), accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' } };
+  if (body !== undefined) { opts.headers['content-type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  let r;
+  try { r = await fetch(url, opts); }
+  catch (e) { if (!hasServer) throw new Error("Couldn't reach GitHub — check your internet connection"); r = await fetch('/proxy?url=' + encodeURIComponent(url), opts); }
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+  if (!r.ok) { const err = new Error((j && j.message) || ('GitHub returned ' + r.status)); err.status = r.status; throw err; }
+  return j;
+}
+let lastPushed = '', pushTimer = null, lastPushAt = 0;
+function schedulePush() {
+  const st = S.settings;
+  if (!st.ghToken || !st.gistId || pushTimer) return;
+  const wait = Math.max(1500, 30000 - (Date.now() - lastPushAt));
+  pushTimer = setTimeout(() => { pushTimer = null; pushGist(); }, wait);
+}
+async function pushGist(force) {
+  const st = S.settings;
+  if (!st.ghToken || !st.gistId) return;
+  const sig = JSON.stringify(S.tickets);
+  if (!force && sig === lastPushed) return;
+  try {
+    await gh('PATCH', `/gists/${st.gistId}`, { files: { 'bets.json': { content: JSON.stringify({ updatedAt: new Date().toISOString(), tickets: S.tickets }) } } });
+    lastPushed = sig; lastPushAt = Date.now(); st.syncError = ''; st.lastPush = new Date().toISOString();
+  } catch (e) { st.syncError = e.message; }
+}
+async function b64OfUrl(u) {
+  const b = new Uint8Array(await (await fetch(u, { cache: 'no-store' })).arrayBuffer());
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function putFile(owner, repo, path, b64, branch) {
+  let sha;
+  try { sha = (await gh('GET', `/repos/${owner}/${repo}/contents/${path}?ref=${branch}`)).sha; }
+  catch (e) { if (e.status !== 404) throw e; }
+  const body = { message: 'Update ' + path, content: b64, branch };
+  if (sha) body.sha = sha;
+  await gh('PUT', `/repos/${owner}/${repo}/contents/${path}`, body);
+}
+const PHONE_FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png'];
+async function setupPhone(say) {
+  const st = S.settings;
+  say('Checking your GitHub token…');
+  let me;
+  try { me = await gh('GET', '/user'); }
+  catch (e) { throw new Error(e.status === 401 ? "GitHub didn't accept that token. Copy it again (it starts with ghp_)." : e.message); }
+  const owner = me.login;
+  if (st.gistId) { try { await gh('GET', `/gists/${st.gistId}`); } catch (e) { if (e.status === 404) st.gistId = ''; else throw e; } }
+  if (!st.gistId) {
+    say('Creating your private sync file…');
+    try {
+      const g = await gh('POST', '/gists', { description: 'Bet Tracker sync (private)', public: false, files: { 'bets.json': { content: JSON.stringify({ updatedAt: new Date().toISOString(), tickets: S.tickets }) } } });
+      st.gistId = g.id;
+    } catch (e) { throw new Error(e.status === 404 || e.status === 403 ? 'The token is missing the "gist" permission. Make a new one with the link above.' : e.message); }
+  }
+  say('Setting up the phone app page…');
+  let repo;
+  try { repo = await gh('GET', `/repos/${owner}/bet-tracker`); }
+  catch (e) {
+    if (e.status !== 404) throw e;
+    try { repo = await gh('POST', '/user/repos', { name: 'bet-tracker', description: 'Bet Tracker phone app', auto_init: true, has_issues: false, has_wiki: false, has_projects: false }); }
+    catch (e2) { throw new Error(e2.status === 404 || e2.status === 403 ? 'The token is missing the "public_repo" permission. Make a new one with the link above.' : e2.message); }
+    await sleep(3000);
+  }
+  const branch = repo.default_branch || 'main';
+  for (const f of PHONE_FILES) { say(`Uploading the phone app (${PHONE_FILES.indexOf(f) + 1} of ${PHONE_FILES.length})…`); await putFile(owner, 'bet-tracker', f, await b64OfUrl('/' + f), branch); }
+  say('Turning on the web address…');
+  try { await gh('POST', `/repos/${owner}/bet-tracker/pages`, { source: { branch, path: '/' } }); }
+  catch (e) { if (e.status !== 409) throw e; }
+  st.phoneUrl = `https://${owner.toLowerCase()}.github.io/bet-tracker/#g=${st.gistId}`;
+  save();
+  await pushGist(true);
+}
+
+// phone side: read the bets the PC published
+let gistEtag = '', lastSync = 0, syncedAt = '', syncErr = '';
+const RANK = r => FINAL.includes(r) ? 2 : r === 'live' ? 1 : 0;
+function mergeIncoming(inc) {
+  const local = new Map(S.tickets.map(t => [t.id, t]));
+  S.tickets = inc.map(it => {
+    const lt = local.get(it.id);
+    if (!lt) return it;
+    const lmap = new Map(lt.legs.map(l => [l.id, l]));
+    it.legs = it.legs.map(il => {
+      const ll = lmap.get(il.id);
+      if (!ll || TRACK_KEYS.some(k => String(ll[k] ?? '') !== String(il[k] ?? ''))) return il;
+      if (RANK(ll.result) >= RANK(il.result)) { const m = { ...ll }; if (il.manual) m.manual = il.manual; else delete m.manual; return m; }
+      return il;
+    });
+    if (!it.manualStatus && it.status === 'open' && lt.status !== 'open' && !lt.manualStatus) { it.status = lt.status; it.settledAt = lt.settledAt; }
+    return it;
+  });
+}
+async function syncFromGist() {
+  if (!GIST_ID) return;
+  try {
+    const h = { accept: 'application/vnd.github+json' };
+    if (gistEtag) h['if-none-match'] = gistEtag;
+    const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { headers: h, cache: 'no-store' });
+    if (r.status === 304) { lastSync = Date.now(); syncErr = ''; renderStatus(); return; }
+    if (!r.ok) throw new Error(r.status === 404 ? 'Sync link not found — open the phone link from your PC again'
+      : r.status === 403 || r.status === 429 ? 'GitHub asked us to slow down — will retry shortly' : 'GitHub returned ' + r.status);
+    const j = await r.json();
+    const f = j.files && j.files['bets.json'];
+    if (!f) throw new Error('No bets in the sync file yet');
+    const content = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    const d = JSON.parse(content);
+    gistEtag = r.headers.get('etag') || '';
+    const firstTime = !S.tickets.length;
+    mergeIncoming(Array.isArray(d.tickets) ? d.tickets : []);
+    syncedAt = d.updatedAt || ''; lastSync = Date.now(); syncErr = '';
+    scanAlerts(firstTime);
+    save(); render(); poll();
+  } catch (e) { syncErr = e.message; renderStatus(); }
+}
+
+/* ============================== helpers ============================== */
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/[.'’`]/g, '').replace(/[^a-z0-9&]+/g, ' ').trim();
+const normPlayer = s => norm(s).replace(/\b(jr|sr|ii|iii|iv|v)\b/g, '').replace(/\s+/g, ' ').trim();
+
+function americanOdds(risk, toWin) {
+  risk = +risk; toWin = +toWin;
+  if (!risk || !toWin) return '';
+  const r = toWin / risk;
+  return r >= 1 ? '+' + Math.round(r * 100) : '-' + Math.round(100 / r);
+}
+const fmtLine = n => { n = +n; return n > 0 ? '+' + n : n === 0 ? 'PK' : String(n); };
+const legResult = l => l.manual || l.result || 'pending';
+
+function fmtStart(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) return 'Today ' + t;
+  const diff = (d - now) / 864e5;
+  if (diff > -1 && diff < 6) return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t;
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
+}
+function fmtPlaced(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString([], { month: 'numeric', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function parsePlaced(s) {
+  if (!s) return null;
+  const m = String(s).match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\D+(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!m) { const d = new Date(s); return isNaN(d) ? null : d.toISOString(); }
+  const now = new Date();
+  let y = m[3] ? +m[3] : now.getFullYear(); if (y < 100) y += 2000;
+  let h = +m[4]; const ap = (m[6] || '').toUpperCase();
+  if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+  let d = new Date(y, +m[1] - 1, +m[2], h, +m[5]);
+  if (!m[3] && d - now > 60 * 864e5) d.setFullYear(y - 1);
+  return d.toISOString();
+}
+
+/* ============================== labels ============================== */
+function legTitle(l) {
+  const ou = l.mode === 'under' ? 'Under' : 'Over';
+  switch (l.type) {
+    case 'prop': return l.player || 'Player';
+    case 'spread': return `${l.team || 'Team'} ${fmtLine(l.line)}`;
+    case 'moneyline': return `${l.team || 'Team'} to win`;
+    case 'total': return `${ou} ${l.line} total points`;
+    case 'teamtotal': return `${l.team || 'Team'} ${ou} ${l.line}`;
+  }
+  return 'Bet';
+}
+function legSub(l) {
+  const vs = l.opp ? ` vs ${l.opp}` : '';
+  switch (l.type) {
+    case 'prop':
+      if (l.stat === 'anytimeTD' && l.mode === 'atleast' && +l.line === 1) return 'Anytime touchdown';
+      if (l.mode === 'atleast') return `${l.line}+ ${statName(l)}`;
+      return `${l.mode === 'under' ? 'Under' : 'Over'} ${l.line} ${statName(l)}`;
+    case 'spread': return `Spread${l.odds ? ' (' + fmtLine(l.odds) + ')' : ''}${vs}`;
+    case 'moneyline': return `Moneyline${l.odds ? ' (' + fmtLine(l.odds) + ')' : ''}${vs}`;
+    case 'total': return `Game total · ${l.team || ''}${l.opp ? ' vs ' + l.opp : ''}`;
+    case 'teamtotal': return `Team total points${vs}`;
+  }
+  return '';
+}
+function legOneLine(l) { return l.type === 'prop' ? `${legTitle(l)} — ${legSub(l)}` : legTitle(l); }
+
+/* ============================== evaluation ============================== */
+function propEval(l, v, final) {
+  const L = +l.line;
+  if (l.mode === 'under') {
+    if (v > L) return 'lost';
+    return final ? (v < L ? 'hit' : 'push') : 'live';
+  }
+  const hit = l.mode === 'atleast' ? v >= L : v > L;
+  if (hit) return 'hit';
+  if (final) return (l.mode === 'over' && v === L) ? 'push' : 'lost';
+  return 'live';
+}
+function meterTarget(l) {
+  const L = +l.line;
+  if (l.mode === 'atleast') return L;
+  if (l.mode === 'over') return Math.floor(L) + 1;
+  return L;
+}
+function computeTicketStatus(t) {
+  if (t.manualStatus) return t.manualStatus;
+  if (!t.legs.length) return 'open';
+  const rs = t.legs.map(legResult);
+  if (rs.includes('lost')) return 'lost';
+  if (rs.every(r => r === 'hit' || r === 'push' || r === 'void')) return rs.includes('hit') ? 'won' : 'push';
+  return 'open';
+}
+function profit(t) {
+  if (t.status === 'won') return +t.toWin || 0;
+  if (t.status === 'lost') return -(+t.risk || 0);
+  return 0;
+}
+
+/* ============================== ESPN data ============================== */
+let useProxy = false;
+async function getJSON(url) {
+  if (!useProxy) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('Stats feed returned ' + r.status);
+      return await r.json();
+    } catch (e) {
+      if (!(e instanceof TypeError) || !hasServer) throw e;
+      useProxy = true; // browser blocked the direct request; go through the local helper
+    }
+  }
+  const r = await fetch('/proxy?url=' + encodeURIComponent(url), { cache: 'no-store' });
+  if (!r.ok) throw new Error('Stats feed returned ' + r.status);
+  return r.json();
+}
+const ymd = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+const sbCache = new Map(); // url -> {at, events}
+
+function normComp(c) {
+  const sc = c.score;
+  const score = sc == null ? 0 : (typeof sc === 'object' ? +sc.value || 0 : +sc || 0);
+  const t = c.team || {};
+  return { homeAway: c.homeAway, score, abbr: t.abbreviation || '', name: t.displayName || '', short: t.shortDisplayName || '', location: t.location || '', nick: t.name || '' };
+}
+function normEvent(ev, sport) {
+  const comp = (ev.competitions || [])[0] || {};
+  const st = comp.status || ev.status || {};
+  const ty = st.type || {};
+  return {
+    id: String(ev.id), sport, date: ev.date || comp.date,
+    state: ty.state || 'pre', completed: !!ty.completed, statusName: ty.name || '',
+    detail: ty.shortDetail || ty.detail || '',
+    comps: (comp.competitors || []).map(normComp),
+  };
+}
+function eventFromSummary(sum, sport, id) {
+  const h = sum && sum.header;
+  if (!h || !h.competitions) return null;
+  return normEvent({ id: h.id || id, date: h.competitions[0].date, competitions: h.competitions }, sport);
+}
+async function fetchScoreboards(sp) {
+  const base = `${API}/${SPORTS[sp].path}/scoreboard`;
+  let urls;
+  if (sp === 'nfl') urls = [[base, 0]];
+  else {
+    const extra = sp === 'ncaab' ? '&groups=50&limit=500' : '';
+    const now = new Date();
+    urls = [[-1, 120], [0, 0], [1, 300]].map(([off, ttl]) => [`${base}?dates=${ymd(new Date(+now + off * 864e5))}${extra}`, ttl]);
+  }
+  const res = await Promise.allSettled(urls.map(async ([u, ttl]) => {
+    const c = sbCache.get(u);
+    if (c && ttl && Date.now() - c.at < ttl * 1000) return c.events;
+    const j = await getJSON(u);
+    const events = (j.events || []).map(e => normEvent(e, sp));
+    sbCache.set(u, { at: Date.now(), events });
+    return events;
+  }));
+  if (res.every(r => r.status === 'rejected')) throw res[0].reason;
+  return res.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+}
+
+function teamScore(q, c) {
+  const n = norm(q); if (!n) return 0;
+  const a = ALIAS[n] || n;
+  if ([c.name, c.abbr].map(norm).includes(a) || norm(c.location + ' ' + c.nick) === n) return 3;
+  if ([c.short, c.nick].map(norm).includes(n)) return 2;
+  if (norm(c.location) === n || norm(c.name).startsWith(n + ' ') || n.startsWith(norm(c.name) + ' ')) return 1;
+  return 0;
+}
+function bestComp(q, comps) {
+  let best = null, bs = 0;
+  for (const c of comps) { const s = teamScore(q, c); if (s > bs) { bs = s; best = c; } }
+  return best;
+}
+function findEvent(l, events, guardMs) {
+  let best = null, bestScore = 0;
+  for (const ev of events) {
+    if (guardMs && ev.date && new Date(ev.date).getTime() < guardMs - 6 * 3600e3) continue;
+    const s1 = Math.max(0, ...ev.comps.map(c => teamScore(l.team, c)));
+    if (!s1) continue;
+    let s = s1;
+    if (l.opp) { const s2 = Math.max(0, ...ev.comps.map(c => teamScore(l.opp, c))); s += s2 ? s2 + 2 : -0.5; }
+    s += ev.state === 'in' ? 0.3 : ev.state === 'pre' ? 0.2 : 0;
+    if (s > bestScore || (s === bestScore && best && new Date(ev.date) < new Date(best.date))) { best = ev; bestScore = s; }
+  }
+  return best;
+}
+
+function numPart(v, part) {
+  const s = String(v ?? '');
+  const p = part ? s.split(/[\/-]/)[part] : s.split(/[\/-]/)[0];
+  const n = parseFloat(s.startsWith('+') ? s.slice(1) : p);
+  return isNaN(n) ? 0 : n;
+}
+const NFL_CALC = {
+  passingYards: g => g('passing', 'passingYards', 'YDS'),
+  passingTDs: g => g('passing', 'passingTouchdowns', 'TD'),
+  completions: g => g('passing', 'completions/passingAttempts', 'C/ATT', 0),
+  passAttempts: g => g('passing', 'completions/passingAttempts', 'C/ATT', 1),
+  interceptions: g => g('passing', 'interceptions', 'INT'),
+  rushingYards: g => g('rushing', 'rushingYards', 'YDS'),
+  rushingAttempts: g => g('rushing', 'rushingAttempts', 'CAR'),
+  rushingTDs: g => g('rushing', 'rushingTouchdowns', 'TD'),
+  longestRush: g => g('rushing', 'longRushing', 'LONG'),
+  receptions: g => g('receiving', 'receptions', 'REC'),
+  receivingYards: g => g('receiving', 'receivingYards', 'YDS'),
+  receivingTDs: g => g('receiving', 'receivingTouchdowns', 'TD'),
+  longestReception: g => g('receiving', 'longReception', 'LONG'),
+  rushRecYards: g => NFL_CALC.rushingYards(g) + NFL_CALC.receivingYards(g),
+  passRushYards: g => NFL_CALC.passingYards(g) + NFL_CALC.rushingYards(g),
+  anytimeTD: g => NFL_CALC.rushingTDs(g) + NFL_CALC.receivingTDs(g) + g('kickReturns', 'kickReturnTouchdowns', 'TD') + g('puntReturns', 'puntReturnTouchdowns', 'TD'),
+};
+const BB_CALC = {
+  points: g => g(null, 'points', 'PTS'),
+  rebounds: g => g(null, 'rebounds', 'REB'),
+  assists: g => g(null, 'assists', 'AST'),
+  steals: g => g(null, 'steals', 'STL'),
+  blocks: g => g(null, 'blocks', 'BLK'),
+  turnovers: g => g(null, 'turnovers', 'TO'),
+  threes: g => g(null, 'threePointFieldGoalsMade-threePointFieldGoalsAttempted', '3PT', 0),
+  pra: g => BB_CALC.points(g) + BB_CALC.rebounds(g) + BB_CALC.assists(g),
+  pr: g => BB_CALC.points(g) + BB_CALC.rebounds(g),
+  pa: g => BB_CALC.points(g) + BB_CALC.assists(g),
+  ra: g => BB_CALC.rebounds(g) + BB_CALC.assists(g),
+  stocks: g => BB_CALC.steals(g) + BB_CALC.blocks(g),
+};
+function playerStat(sum, l) {
+  const teams = (sum && sum.boxscore && sum.boxscore.players) || [];
+  const entries = [];
+  for (const tm of teams) for (const g of tm.statistics || []) for (const a of g.athletes || []) {
+    entries.push({ g, a, n: normPlayer(a.athlete && a.athlete.displayName), team: tm.team || {} });
+  }
+  const target = normPlayer(l.player);
+  if (!target) return { found: false };
+  let hits = entries.filter(e => e.n === target);
+  if (!hits.length) {
+    const parts = target.split(' '), last = parts[parts.length - 1], fi = parts[0][0];
+    let cand = entries.filter(e => { const p = e.n.split(' '); return p[p.length - 1] === last && p[0] && p[0][0] === fi; });
+    const names = new Set(cand.map(e => e.n));
+    if (names.size > 1 && l.team) cand = cand.filter(e => teamScore(l.team, normComp({ team: e.team })) > 0);
+    if (new Set(cand.map(e => e.n)).size === 1) hits = cand;
+  }
+  if (!hits.length) return { found: false };
+  const dnp = hits.every(h => h.a.didNotPlay || !(h.a.stats || []).length);
+  const get = (gname, key, label, part = 0) => {
+    for (const { g, a } of hits) {
+      if (gname && g.name !== gname) continue;
+      let i = (g.keys || []).indexOf(key);
+      if (i < 0 && label) i = (g.labels || []).indexOf(label);
+      const st = a.stats || [];
+      if (i < 0 || st[i] == null) continue;
+      return numPart(st[i], part);
+    }
+    return 0;
+  };
+  const calc = (l.sport === 'nfl' ? NFL_CALC : BB_CALC)[l.stat];
+  if (!calc) return { found: true, value: 0, unknownStat: true };
+  return { found: true, value: calc(get), dnp };
+}
+
+function gameSnap(ev) {
+  const away = ev.comps.find(c => c.homeAway === 'away') || ev.comps[0] || {};
+  const home = ev.comps.find(c => c.homeAway === 'home') || ev.comps[1] || {};
+  return { id: ev.id, state: ev.state, detail: ev.detail, date: ev.date, completed: ev.completed,
+    away: { abbr: away.abbr, score: away.score }, home: { abbr: home.abbr, score: home.score } };
+}
+
+function evalLeg(l, ev, sum) {
+  if (ev.state === 'pre') { l.result = 'pending'; if (l.type === 'prop') l.value = l.value || 0; l.note = ''; return; }
+  if (ev.state === 'post' && !ev.completed) { l.note = 'Game postponed or canceled — check with your sportsbook'; return; }
+  const final = ev.state === 'post';
+  const teamC = bestComp(l.team, ev.comps);
+  const oppC = ev.comps.find(c => c !== teamC);
+  l.note = '';
+  switch (l.type) {
+    case 'prop': {
+      if (!sum) return;
+      const r = playerStat(sum, l);
+      if (!r.found) {
+        l.value = 0;
+        if (!final) { l.result = 'live'; l.note = 'No stats yet for this player'; return; }
+        l.note = 'No stats recorded for this player — your book may void this leg';
+      } else {
+        l.value = r.value;
+        if (r.unknownStat) l.note = 'Unrecognized stat — edit this bet to pick one';
+        else if (r.dnp && final) l.note = 'Listed as did not play — your book may void this leg';
+      }
+      l.result = propEval(l, l.value, final);
+      if (final) l.finalDone = true;
+      break;
+    }
+    case 'spread': case 'moneyline': {
+      if (!teamC || !oppC) { l.note = 'Could not match the team to this game'; return; }
+      const m = teamC.score - oppC.score + (l.type === 'spread' ? +l.line : 0);
+      l.value = m;
+      l.result = final ? (m > 0 ? 'hit' : m < 0 ? 'lost' : 'push') : 'live';
+      break;
+    }
+    case 'total': case 'teamtotal': {
+      const v = l.type === 'total' ? ev.comps.reduce((a, c) => a + (c.score || 0), 0) : (teamC ? teamC.score : 0);
+      const L = +l.line;
+      l.value = v;
+      if (l.mode === 'under') l.result = v > L ? 'lost' : final ? (v < L ? 'hit' : 'push') : 'live';
+      else l.result = v > L ? 'hit' : final ? (v === L ? 'push' : 'lost') : 'live';
+      break;
+    }
+  }
+  if (final) l.finalDone = true;
+}
+
+/* ============================== polling ============================== */
+let polling = false, lastPoll = 0, lastError = '', nextTimer = null, nextDelay = 20, hasOpen = false;
+
+async function poll() {
+  if (polling) return;
+  polling = true;
+  clearTimeout(nextTimer);
+  nextDelay = Math.max(10, +S.settings.pollSec || 20);
+  try {
+    const open = S.tickets.filter(t => t.status === 'open');
+    const legs = open.flatMap(t => t.legs.map(l => ({ t, l })));
+    hasOpen = legs.length > 0;
+    if (!hasOpen) { nextDelay = 60; lastError = ''; return; }
+
+    const sports = [...new Set(legs.map(x => x.l.sport).filter(sp => SPORTS[sp]))];
+    const evLists = {};
+    await Promise.all(sports.map(async sp => { evLists[sp] = await fetchScoreboards(sp); }));
+    const evById = new Map();
+    for (const sp of sports) for (const ev of evLists[sp]) evById.set(ev.id, ev);
+
+    for (const x of legs) {
+      const l = x.l;
+      let ev = l.eventId ? evById.get(l.eventId) : null;
+      if (!ev && !l.eventId && l.team) {
+        const guard = new Date(x.t.placedAt || x.t.createdAt || Date.now()).getTime();
+        ev = findEvent(l, evLists[l.sport] || [], guard);
+        if (ev) l.eventId = ev.id;
+      }
+      x.ev = ev;
+    }
+
+    const need = new Map();
+    for (const x of legs) {
+      const l = x.l;
+      if (!l.eventId || l.finalDone) continue;
+      const ev = x.ev;
+      if (!ev) { need.set(l.eventId, l.sport); continue; }
+      if (l.type === 'prop' && (ev.state === 'in' || ev.state === 'post')) need.set(l.eventId, l.sport);
+    }
+    const sums = {};
+    await Promise.all([...need].map(async ([id, sp]) => {
+      try { sums[id] = await getJSON(`${API}/${SPORTS[sp].path}/summary?event=${id}`); } catch (e) {}
+    }));
+
+    const changes = [];
+    let soonest = Infinity, anyLive = false;
+    for (const x of legs) {
+      const l = x.l;
+      const sum = sums[l.eventId];
+      const ev = x.ev || (sum ? eventFromSummary(sum, l.sport, l.eventId) : null);
+      if (!ev) {
+        l.note = (l.type === 'prop' && !l.team) ? "Add the player's team so the game can be found"
+          : !l.team ? 'Add a team so the game can be found' : 'Game not on the schedule yet — will keep checking';
+        continue;
+      }
+      l.game = gameSnap(ev);
+      if (ev.state === 'in') anyLive = true;
+      if (ev.state === 'pre') soonest = Math.min(soonest, new Date(ev.date).getTime());
+      if (l.finalDone) continue;
+      const before = legResult(l);
+      if (FINAL.includes(l.result) && !(l.type === 'prop' && ev.state !== 'pre')) continue;
+      const prevResult = l.result;
+      if (FINAL.includes(prevResult)) {
+        // already decided: keep result, just refresh the running number
+        const keep = prevResult; evalLeg(l, ev, sum); l.result = keep; continue;
+      }
+      evalLeg(l, ev, sum);
+      const after = legResult(l);
+      if (!l.manual && after !== before && FINAL.includes(after)) changes.push({ t: x.t, l, after });
+    }
+
+    for (const t of open) {
+      const st = computeTicketStatus(t);
+      if (st !== 'open') { t.status = st; t.settledAt = new Date().toISOString(); changes.push({ t, ticket: st }); }
+    }
+    scanAlerts();
+    if (!anyLive && soonest - Date.now() > 20 * 60e3) nextDelay = 120;
+    lastPoll = Date.now();
+    lastError = '';
+    save();
+  } catch (e) {
+    lastError = e && e.message ? e.message : String(e);
+  } finally {
+    polling = false;
+    render();
+    nextTimer = setTimeout(poll, nextDelay * 1000);
+  }
+}
+
+/* ============================== alerts ============================== */
+let audioCtx = null, swReg = null;
+function beep(kind) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const notes = kind === 'lost' ? [[330, 0], [247, .18]] : kind === 'won' ? [[523, 0], [659, .12], [784, .24], [1047, .36]] : [[660, 0], [880, .12]];
+    for (const [f, t0] of notes) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = audioCtx.currentTime + t0;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + .02); g.gain.exponentialRampToValueAtTime(0.0001, t + .22);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + .25);
+    }
+  } catch (e) {}
+}
+function toast(title, body, kind) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + (kind || '');
+  el.innerHTML = `<b>${esc(title)}</b><span>${esc(body || '')}</span>`;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = 0; setTimeout(() => el.remove(), 450); }, 9000);
+}
+function notify(title, body, kind) {
+  toast(title, body, kind);
+  if (S.settings.sound) beep(kind);
+  if (S.settings.notify && 'Notification' in window && Notification.permission === 'granted') {
+    if (swReg) { try { swReg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [120, 60, 120], tag: uid() }); } catch (e) {} }
+    else { try { new Notification(title, { body, icon: $('link[rel=icon]').href }); } catch (e) {} }
+  }
+}
+let seen = new Set();
+try { seen = new Set(JSON.parse(localStorage.getItem('bt_seen') || '[]')); } catch (e) {}
+function scanAlerts(silent) {
+  const out = [];
+  for (const t of S.tickets) {
+    for (const l of t.legs) {
+      const r = l.result;
+      if (!l.manual && FINAL.includes(r) && r !== 'void') { const k = 'l:' + l.id + ':' + r; if (!seen.has(k)) { seen.add(k); out.push({ t, l, after: r }); } }
+    }
+    if (t.status !== 'open' && !t.manualStatus) { const k = 't:' + t.id + ':' + t.status; if (!seen.has(k)) { seen.add(k); out.push({ t, ticket: t.status }); } }
+  }
+  if (!out.length) return;
+  try { localStorage.setItem('bt_seen', JSON.stringify([...seen].slice(-3000))); } catch (e) {}
+  if (silent) return;
+  if (out.length > 6) { notify(`${out.length} updates on your bets`, 'Several legs and tickets were decided — open Bet Tracker to see them.', 'push'); return; }
+  announce(out);
+}
+function announce(changes) {
+  for (const c of changes) {
+    if (c.ticket) {
+      const n = c.t.legs.length, what = n > 1 ? `${n}-leg parlay` : 'Bet';
+      if (c.ticket === 'won') notify(`💰 ${what} won!`, `+${money(c.t.toWin)} on a ${money(c.t.risk)} wager`, 'won');
+      else if (c.ticket === 'lost') notify(`${what} lost`, `-${money(c.t.risk)} · ticket ${c.t.ticketNo || ''}`, 'lost');
+      else notify(`${what} pushed`, 'Wager returned', 'push');
+    } else {
+      const l = c.l;
+      const val = l.type === 'prop' ? ` (${l.value})` : '';
+      if (c.after === 'hit') notify(`✅ ${legTitle(l)} hit`, `${legSub(l)}${val}`, 'hit');
+      else if (c.after === 'lost') notify(`❌ ${legTitle(l)} missed`, `${legSub(l)}${val}`, 'lost');
+      else notify(`${legTitle(l)} pushed`, legSub(l), 'push');
+    }
+  }
+}
+
+/* ============================== rendering ============================== */
+let tab = 'active', histFilter = 'all';
+const ICON = {
+  hit: '<svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.2 2.2 4.8-4.9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  lost: '<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+  push: '<svg viewBox="0 0 12 12"><path d="M3 6h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+};
+ICON.void = ICON.push;
+
+function gameLine(l) {
+  const g = l.game;
+  if (!g) return l.note ? '' : `<div class="game">Looking for the game…</div>`;
+  const sc = `${esc(g.away.abbr)} <b>${g.away.score}</b> – ${esc(g.home.abbr)} <b>${g.home.score}</b>`;
+  if (g.state === 'pre') return `<div class="game">${esc(g.away.abbr)} @ ${esc(g.home.abbr)} · Starts ${esc(fmtStart(g.date))}</div>`;
+  if (g.state === 'in') return `<div class="game"><span class="ldot"></span>${sc} · ${esc(g.detail)}</div>`;
+  return `<div class="game">${esc(g.detail || 'Final')} · ${sc}</div>`;
+}
+
+function legRightSide(l, res) {
+  const g = l.game;
+  const started = g && g.state !== 'pre';
+  if (l.type === 'prop') {
+    const v = l.value || 0;
+    if (res === 'hit') return `<div class="big">${v}</div><div class="small">Hit</div>`;
+    if (res === 'lost') return `<div class="big">${v}</div><div class="small">${l.mode === 'under' ? 'Over the line' : 'Missed'}</div>`;
+    if (res === 'push' || res === 'void') return `<div class="big">${v}</div><div class="small">${res === 'push' ? 'Push' : 'Void'}</div>`;
+    if (!started) return `<div class="big" style="color:var(--faint)">${v}</div><div class="small">Not started</div>`;
+    if (l.mode === 'under') { const room = +(+l.line - v).toFixed(1); return `<div class="big">${v}</div><div class="small">${room} cushion</div>`; }
+    const togo = +(meterTarget(l) - v).toFixed(1);
+    return `<div class="big">${v}</div><div class="small">${togo} to go</div>`;
+  }
+  if (res === 'hit') return `<span class="status-pill good">Won</span>`;
+  if (res === 'lost') return `<span class="status-pill bad">Lost</span>`;
+  if (res === 'push' || res === 'void') return `<span class="status-pill wait">${res === 'push' ? 'Push' : 'Void'}</span>`;
+  if (!started) return `<span class="status-pill wait">Not started</span>`;
+  const m = +l.value || 0, a = Math.abs(m);
+  if (l.type === 'spread') return m > 0 ? `<span class="status-pill good">Covering by ${a}</span>` : m < 0 ? `<span class="status-pill bad">Short by ${a}</span>` : `<span class="status-pill even">On the number</span>`;
+  if (l.type === 'moneyline') return m > 0 ? `<span class="status-pill good">Leading by ${a}</span>` : m < 0 ? `<span class="status-pill bad">Trailing by ${a}</span>` : `<span class="status-pill even">Tied</span>`;
+  // totals
+  const L = +l.line, d = +(Math.abs(L - m)).toFixed(1);
+  if (l.mode === 'under') return `<span class="status-pill ${m < L ? 'good' : 'even'}">${m} pts · ${d} under</span>`;
+  return `<span class="status-pill ${m > L ? 'good' : 'even'}">${m} pts · needs ${+(Math.floor(L) + 1 - m).toFixed(1)}</span>`;
+}
+
+function meterHtml(l, res) {
+  const v = +l.value || 0;
+  if (l.mode === 'under') {
+    const L = +l.line || 1;
+    const pct = Math.max(0, Math.min(100, v / L * 100));
+    return `<div class="meter under ${pct >= 75 && res !== 'hit' ? 'danger' : ''}"><div class="fill" style="width:${pct}%"></div><div class="goal"></div></div>
+      <div class="meter-lbl"><span>${v}</span><span>Under ${l.line}</span></div>`;
+  }
+  const target = meterTarget(l);
+  const pct = target > 0 ? Math.max(0, Math.min(100, v / target * 100)) : (v > 0 ? 100 : 0);
+  return `<div class="meter"><div class="fill" style="width:${pct}%"></div><div class="goal"></div></div>
+    <div class="meter-lbl"><span>${v}</span><span>${target}</span></div>`;
+}
+
+function legHtml(l, compact) {
+  const res = legResult(l);
+  const showMeter = !compact && l.type === 'prop';
+  const sport = SPORTS[l.sport] ? SPORTS[l.sport].label : '';
+  return `<div class="leg r-${res}">
+    <div class="rail"><span class="dot">${ICON[res] || ''}</span></div>
+    <div class="leg-main">
+      <div class="leg-head">
+        <div><div class="leg-title">${esc(legTitle(l))}<span class="leg-sport">${sport}</span></div><div class="leg-sub">${esc(legSub(l))}</div></div>
+        <div class="leg-val">${legRightSide(l, res)}</div>
+      </div>
+      ${showMeter ? meterHtml(l, res) : ''}
+      ${compact ? '' : gameLine(l)}
+      ${l.note && !compact ? `<div class="note">${esc(l.note)}</div>` : ''}
+      ${l.manual ? `<div class="note" style="color:var(--muted)">Result set by you</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function ticketChip(t) {
+  if (t.status !== 'open') {
+    const lbl = { won: 'Won', lost: 'Lost', push: 'Push', void: 'Void' }[t.status] || t.status;
+    return `<span class="chip ${t.status}">${lbl}</span>`;
+  }
+  const rs = t.legs.map(legResult);
+  const hit = rs.filter(r => r === 'hit').length, n = t.legs.length;
+  const live = t.legs.some(l => l.game && l.game.state === 'in');
+  const txt = n > 1 ? `${hit} of ${n} hit` : (live ? 'Live' : 'Pending');
+  return `<span class="chip ${live ? 'live' : 'pending'}">${live && n > 1 ? 'Live · ' : ''}${txt}</span>`;
+}
+
+function cardHtml(t) {
+  const settled = t.status !== 'open';
+  const n = t.legs.length;
+  const kind = n > 1 ? `${n}-Leg Parlay` : n === 1 ? (LEG_TYPES[t.legs[0].type] === 'Player prop' ? 'Player Prop' : LEG_TYPES[t.legs[0].type] || 'Bet') : 'Bet';
+  const odds = americanOdds(t.risk, t.toWin);
+  const pl = profit(t);
+  const payoutRow = settled
+    ? `<div class="payout"><span>Wager <b>${money(t.risk)}</b></span><span class="${t.status}">${t.status === 'won' ? 'Profit' : 'Result'} <b>${pl > 0 ? '+' : ''}${money(pl)}</b></span><span>Settled <b>${esc(fmtPlaced(t.settledAt))}</b></span></div>`
+    : `<div class="payout"><span>Wager <b>${money(t.risk)}</b></span><span>To win <b>${money(t.toWin)}</b></span><span>Payout <b>${money((+t.risk || 0) + (+t.toWin || 0))}</b></span></div>`;
+  return `<div class="card s-${t.status}" data-id="${t.id}">
+    <div class="card-head">
+      <div><div class="card-title">${kind} ${odds ? `<span class="odds">${odds}</span>` : ''}</div>
+      <div class="card-meta">Placed ${esc(fmtPlaced(t.placedAt || t.createdAt))}</div></div>
+      ${ticketChip(t)}
+    </div>
+    <div class="legs ${settled ? 'compact' : ''}">${t.legs.map(l => legHtml(l, settled)).join('') || '<div class="note" style="padding:12px 0">No legs — edit this bet to add some.</div>'}</div>
+    ${payoutRow}
+    <div class="card-foot">
+      <span class="ticketno">${t.ticketNo ? 'Ticket ' + esc(t.ticketNo) : ''}</span>
+      <button class="link" data-act="edit">Edit</button>
+      <button class="link" data-act="settle">${settled ? 'Change result' : 'Settle manually'}</button>
+      <button class="link del" data-act="delete">Delete</button>
+    </div>
+  </div>`;
+}
+
+function sortKeyActive(t) {
+  const live = t.legs.some(l => l.game && l.game.state === 'in') ? 0 : 1;
+  const starts = t.legs.map(l => l.game && l.game.date ? new Date(l.game.date).getTime() : Infinity);
+  return [live, Math.min(...starts, Infinity), new Date(t.placedAt || t.createdAt || 0).getTime()];
+}
+function cmp(a, b) { for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; } return 0; }
+
+function inFilter(t) {
+  if (histFilter === 'all') return true;
+  const d = new Date(t.settledAt || t.createdAt || 0);
+  if (histFilter === 'today') return d.toDateString() === new Date().toDateString();
+  return Date.now() - d < (+histFilter) * 864e5;
+}
+
+function render() {
+  const active = S.tickets.filter(t => t.status === 'open').sort((a, b) => cmp(sortKeyActive(a), sortKeyActive(b)));
+  const settledAll = S.tickets.filter(t => t.status !== 'open').sort((a, b) => new Date(b.settledAt || 0) - new Date(a.settledAt || 0));
+  const settled = settledAll.filter(inFilter);
+  $('#cntActive').textContent = active.length;
+  $('#cntSettled').textContent = settledAll.length;
+
+  const risk = active.reduce((a, t) => a + (+t.risk || 0), 0);
+  const pay = active.reduce((a, t) => a + (+t.risk || 0) + (+t.toWin || 0), 0);
+  const liveLegs = active.reduce((a, t) => a + t.legs.filter(l => l.game && l.game.state === 'in' && !FINAL.includes(legResult(l))).length, 0);
+  const todayPL = settledAll.filter(t => new Date(t.settledAt).toDateString() === new Date().toDateString()).reduce((a, t) => a + profit(t), 0);
+  $('#summaryActive').innerHTML = active.length ? `
+    <div class="stat"><div class="k">Open bets</div><div class="v">${active.length}</div></div>
+    <div class="stat"><div class="k">At risk</div><div class="v">${money(risk)}</div></div>
+    <div class="stat"><div class="k">Potential payout</div><div class="v">${money(pay)}</div></div>
+    <div class="stat"><div class="k">Legs in play now</div><div class="v">${liveLegs}</div></div>
+    <div class="stat"><div class="k">Settled today</div><div class="v ${todayPL > 0 ? 'pos' : todayPL < 0 ? 'neg' : ''}">${todayPL > 0 ? '+' : ''}${money(todayPL)}</div></div>` : '';
+  $('#cardsActive').innerHTML = active.length ? active.map(cardHtml).join('') : PHONE ? (GIST_ID
+    ? `<div class="empty"><h3>No open bets</h3><div>Add bets on your PC — they show up here within about a minute.</div></div>`
+    : `<div class="empty"><h3>Connect to your PC</h3><div>On your PC, open Bet Tracker → Settings (gear) → Phone app, and open the phone link it gives you on this phone.</div></div>`) : `
+    <div class="empty"><h3>No open bets</h3><div>Add a screenshot of your bet slip, or type a bet in by hand.</div>
+    <div class="row"><button class="btn blue" data-open="import">Add from screenshot</button><button class="btn plain" data-open="manual">Enter a bet</button></div></div>`;
+
+  const w = settled.filter(t => t.status === 'won').length, lo = settled.filter(t => t.status === 'lost').length;
+  const p = settled.length - w - lo;
+  const net = settled.reduce((a, t) => a + profit(t), 0);
+  const wag = settled.filter(t => t.status === 'won' || t.status === 'lost').reduce((a, t) => a + (+t.risk || 0), 0);
+  const roi = wag ? net / wag * 100 : 0;
+  $('#summarySettled').innerHTML = `
+    <div class="stat"><div class="k">Record (W-L-P)</div><div class="v">${w}-${lo}-${p}</div></div>
+    <div class="stat"><div class="k">Net profit</div><div class="v ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net > 0 ? '+' : ''}${money(net)}</div></div>
+    <div class="stat"><div class="k">Wagered</div><div class="v">${money(wag)}</div></div>
+    <div class="stat"><div class="k">ROI</div><div class="v ${roi > 0 ? 'pos' : roi < 0 ? 'neg' : ''}">${roi.toFixed(1)}%</div></div>`;
+  $('#cardsSettled').innerHTML = settled.length ? settled.map(cardHtml).join('') : `<div class="empty"><h3>Nothing settled ${histFilter === 'all' ? 'yet' : 'in this period'}</h3><div>Finished bets move here automatically, with your running record.</div></div>`;
+  renderStatus();
+}
+
+function renderSyncLine() {
+  const el = $('#syncLine');
+  if (!el) return;
+  if (!PHONE || !GIST_ID) { el.hidden = true; return; }
+  el.hidden = false;
+  const needPerm = S.settings.notify && 'Notification' in window && Notification.permission === 'default';
+  const ago = lastSync ? Math.round((Date.now() - lastSync) / 1000) : null;
+  el.className = 'syncline' + (syncErr ? ' err' : '');
+  el.innerHTML = (syncErr ? esc(syncErr) : ago === null ? 'Syncing with your PC…' : `Synced with your PC ${ago < 5 ? 'just now' : ago < 120 ? ago + 's ago' : Math.round(ago / 60) + ' min ago'}`) +
+    (needPerm ? ' <button id="enableAlerts">Turn on alerts</button>' : '');
+  const b = $('#enableAlerts', el);
+  if (b) b.onclick = async () => { try { await Notification.requestPermission(); } catch (e) {} renderSyncLine(); };
+}
+function renderStatus() {
+  renderSyncLine();
+  const el = $('#liveStatus'), tx = $('#liveText');
+  el.classList.remove('idle', 'err');
+  if (lastError) { el.classList.add('err'); tx.textContent = "Can't reach live stats — retrying"; el.title = lastError + ' (click to retry now)'; return; }
+  el.title = 'Click to refresh now';
+  if (!hasOpen) { el.classList.add('idle'); tx.textContent = 'No open bets'; return; }
+  if (!lastPoll) { el.classList.add('idle'); tx.textContent = 'Checking stats…'; return; }
+  const s = Math.round((Date.now() - lastPoll) / 1000);
+  tx.textContent = `Live · updated ${s < 5 ? 'just now' : s + 's ago'}`;
+}
+
+/* ============================== modals ============================== */
+function openModal(html, cls = '') {
+  const root = $('#modalRoot');
+  root.innerHTML = `<div class="overlay"><div class="modal ${cls}">${html}</div></div>`;
+  const ov = root.firstElementChild;
+  ov.addEventListener('mousedown', e => { if (e.target === ov) closeModal(); });
+  $$('.x', ov).forEach(b => b.onclick = closeModal);
+  return ov.firstElementChild;
+}
+function closeModal() { $('#modalRoot').innerHTML = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modalRoot').innerHTML) closeModal(); });
+
+/* ---------- Import from screenshot ---------- */
+let importImage = null; // {dataUrl, b64, mediaType}
+function openImport(initialFile) {
+  importImage = null;
+  const m = openModal(`
+    <div class="modal-h"><h2>Add bets from a screenshot</h2><button class="x">×</button></div>
+    <div class="modal-b" id="impBody"></div>
+    <div class="modal-f" id="impFoot"></div>`);
+  showImportPick(m);
+  if (initialFile) loadImageFile(initialFile, m);
+}
+function showImportPick(m) {
+  const noKey = !S.settings.apiKey;
+  $('#impBody', m).innerHTML = `
+    ${noKey ? `<div class="callout">Reading screenshots needs your Anthropic API key. <a href="#" id="impToSettings">Add it in Settings</a> — or <a href="#" id="impManual">enter the bet by hand</a>.</div>` : ''}
+    <div class="drop" id="drop">
+      <div id="dropInner"><b>Drop a screenshot here</b>, press <b>Ctrl+V</b> to paste one, or <a href="#" id="browse">browse</a>.</div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>`;
+  $('#impFoot', m).innerHTML = `<span class="left">Your screenshot is sent to Anthropic to read the bets. Nothing else is shared.</span>
+    <button class="btn plain x">Cancel</button><button class="btn blue" id="readBtn" disabled>Read bets</button>`;
+  $$('.x', m).forEach(b => b.onclick = closeModal);
+  const drop = $('#drop', m), file = $('#file', m);
+  $('#browse', m).onclick = e => { e.preventDefault(); file.click(); };
+  file.onchange = () => file.files[0] && loadImageFile(file.files[0], m);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) loadImageFile(f, m); };
+  if (noKey) {
+    $('#impToSettings', m).onclick = e => { e.preventDefault(); openSettings(); };
+    $('#impManual', m).onclick = e => { e.preventDefault(); openEditor(null); };
+  }
+  $('#readBtn', m).onclick = () => readScreenshot(m);
+}
+function loadImageFile(f, m) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxLong = 2400, scale = Math.min(1, maxLong / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let dataUrl = c.toDataURL('image/png'), mediaType = 'image/png';
+      if (dataUrl.length > 6.5e6) { dataUrl = c.toDataURL('image/jpeg', 0.9); mediaType = 'image/jpeg'; }
+      importImage = { dataUrl, b64: dataUrl.split(',')[1], mediaType };
+      const inner = $('#dropInner', m);
+      if (inner) inner.innerHTML = `<img src="${dataUrl}" alt="Screenshot"><div style="margin-top:8px">Looks good? Click <b>Read bets</b>. (Or drop a different image.)</div>`;
+      const rb = $('#readBtn', m); if (rb) rb.disabled = !S.settings.apiKey;
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(f);
+}
+
+const PARSE_PROMPT = `Extract every bet ticket shown in this sportsbook screenshot.
+
+Return ONLY a JSON object, no other text:
+{"tickets":[{"ticketNo":string|null,"placed":string|null,"risk":number,"toWin":number,"legs":[LEG,...]}]}
+
+"placed" is the date/time exactly as shown (e.g. "12/06 12:17 PM"). "risk" is the wager, "toWin" the profit if it wins.
+
+Each LEG:
+- "sport": "nfl", "nba", or "ncaab" (men's college basketball). Infer from the teams/players.
+- "type": "prop" (a player's stat), "spread", "moneyline", "total" (combined game points), or "teamtotal".
+- "player": full player name, properly capitalized (props only; otherwise null).
+- "team": FULL team name, e.g. "San Francisco 49ers", "Duke Blue Devils". For a prop: the player's team. For spread/moneyline/teamtotal: the team bet on. For total: either team in the game.
+- "opp": FULL name of the opposing team in that game, or null if it truly can't be determined. Use every leg and ticket in the screenshot to work out matchups — e.g. "(SF @ NYG)" in one ticket tells you a 49ers player's opponent is the New York Giants in other tickets too.
+- "stat" (props only), one of:
+  NFL: passingYards, passingTDs, completions, passAttempts, interceptions, rushingYards, rushingAttempts, rushingTDs, longestRush, receptions, receivingYards, receivingTDs, longestReception, rushRecYards, passRushYards, anytimeTD
+  Basketball: points, rebounds, assists, threes, steals, blocks, turnovers, pra, pr, pa, ra, stocks
+- "mode": "atleast" for lines written like "54+", "over" for "Over X", "under" for "Under X". null for spread/moneyline. An anytime touchdown scorer is stat "anytimeTD", mode "atleast", line 1.
+- "line": number. "54+" -> 54. "Over 56.5" -> 56.5. Spread: the handicap from the backed team's side, e.g. -5.5. Moneyline: null.
+- "odds": American odds for that leg if shown (e.g. -120), else null.
+
+Reading tips: "Handicap Win: SF (-5.5)" is a spread bet on the 49ers at -5.5. "San Francisco 49ers (vs. New York Giants) -7 -120 for Game" is a spread bet, line -7, odds -120. Several selections inside one ticket row form one parlay ticket. Long numeric IDs inside descriptions are internal codes — ignore them. Expand abbreviations (SF, NYG, GB, NOS = New Orleans Saints, TB, etc.) to full team names. Never invent bets that are not in the image.`;
+
+async function callClaude(b64, mediaType) {
+  const body = JSON.stringify({
+    model: S.settings.model || 'claude-sonnet-5-5', max_tokens: 8000,
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
+      { type: 'text', text: PARSE_PROMPT },
+    ] }],
+  });
+  const headers = { 'content-type': 'application/json', 'x-api-key': S.settings.apiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
+  let r;
+  try { r = await fetch(ANTHROPIC, { method: 'POST', headers, body }); }
+  catch (e) {
+    if (!hasServer) throw new Error("Couldn't reach Anthropic — check your internet connection");
+    r = await fetch('/proxy?url=' + encodeURIComponent(ANTHROPIC), { method: 'POST', headers, body });
+  }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = (j && j.error && j.error.message) || ('HTTP ' + r.status);
+    if (r.status === 401) throw new Error('Anthropic rejected the API key. Check it in Settings.');
+    throw new Error(msg);
+  }
+  const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  const s = text.indexOf('{'), e = text.lastIndexOf('}');
+  if (s < 0 || e < 0) throw new Error("Couldn't find any bets in the reply");
+  return JSON.parse(text.slice(s, e + 1));
+}
+
+function cleanLeg(x) {
+  const sport = SPORTS[x.sport] ? x.sport : 'nfl';
+  const type = LEG_TYPES[x.type] ? x.type : 'prop';
+  const num = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;
+  const l = { id: uid(), sport, type, player: x.player || '', team: x.team || '', opp: x.opp || '',
+    stat: x.stat || '', mode: x.mode || (type === 'spread' || type === 'moneyline' ? null : 'over'),
+    line: num(x.line), odds: num(x.odds), result: 'pending', value: 0 };
+  if (type === 'spread' || type === 'moneyline') l.mode = null;
+  if (type === 'moneyline') l.line = null;
+  return l;
+}
+function ticketFromParsed(p) {
+  return { id: uid(), ticketNo: p.ticketNo ? String(p.ticketNo) : '', placedAt: parsePlaced(p.placed) || new Date().toISOString(),
+    createdAt: new Date().toISOString(), risk: +p.risk || 0, toWin: +p.toWin || 0,
+    legs: (p.legs || []).map(cleanLeg), status: 'open' };
+}
+function legProblems(l) {
+  const out = [];
+  if (!l.team) out.push('team');
+  if (l.type === 'prop' && !l.player) out.push('player');
+  if (l.type === 'prop' && !statsFor(l.sport)[l.stat]) out.push('stat');
+  if (l.type !== 'moneyline' && (l.line === null || l.line === undefined || isNaN(+l.line))) out.push('line');
+  return out;
+}
+
+async function readScreenshot(m) {
+  if (!importImage) return;
+  $('#impBody', m).innerHTML = `<div style="text-align:center;padding:40px 0"><div class="spinner"></div><div style="color:var(--muted);margin-top:10px">Reading your bets… this takes about 10–20 seconds.</div></div>`;
+  $('#impFoot', m).innerHTML = '';
+  try {
+    const out = await callClaude(importImage.b64, importImage.mediaType);
+    const tickets = (out.tickets || []).map(ticketFromParsed);
+    if (!tickets.length) throw new Error('No bets were found in that image.');
+    showReview(m, tickets);
+  } catch (e) {
+    showImportPick(m);
+    if (importImage) {
+      $('#dropInner', m).innerHTML = `<img src="${importImage.dataUrl}" alt="Screenshot">`;
+      $('#readBtn', m).disabled = false;
+    }
+    $('#impBody', m).insertAdjacentHTML('afterbegin', `<div class="callout err">${esc(e.message)}</div>`);
+  }
+}
+
+function showReview(m, tickets) {
+  const existing = new Set(S.tickets.map(t => t.ticketNo).filter(Boolean));
+  const sel = tickets.map(t => !(t.ticketNo && existing.has(t.ticketNo)));
+  const draw = () => {
+    $('#impBody', m).innerHTML = `<div style="margin-bottom:12px;color:var(--muted)">Found <b style="color:var(--ink)">${tickets.length}</b> bet${tickets.length > 1 ? 's' : ''}. Check them over — click <b>Edit</b> to fix anything that was misread.</div>
+    <div class="review">${tickets.map((t, i) => {
+      const dup = t.ticketNo && existing.has(t.ticketNo);
+      const probs = t.legs.some(l => legProblems(l).length);
+      return `<div class="rv ${dup ? 'dup' : ''}"><input type="checkbox" data-i="${i}" ${sel[i] ? 'checked' : ''}>
+        <div class="rv-body"><div class="rv-top">${t.legs.length > 1 ? t.legs.length + '-Leg Parlay' : 'Straight bet'}
+          <span style="font-weight:600;color:var(--muted)">${money(t.risk)} to win ${money(t.toWin)}</span>
+          ${dup ? '<span class="tag">Already added</span>' : ''}${probs ? '<span class="tag">Needs a look</span>' : ''}
+          <button class="link" data-edit="${i}" style="margin-left:auto">Edit</button></div>
+          <ul>${t.legs.map(l => `<li>${esc(legOneLine(l))}${legProblems(l).length ? ` <span class="tag">missing ${legProblems(l).join(', ')}</span>` : ''}</li>`).join('')}</ul>
+        </div></div>`;
+    }).join('')}</div>`;
+    const count = sel.filter(Boolean).length;
+    $('#impFoot', m).innerHTML = `<button class="btn plain x">Cancel</button><button class="btn blue" id="addSel" ${count ? '' : 'disabled'}>Add ${count} bet${count === 1 ? '' : 's'}</button>`;
+    $$('.x', m).forEach(b => b.onclick = closeModal);
+    $$('input[type=checkbox]', m).forEach(cb => cb.onchange = () => { sel[+cb.dataset.i] = cb.checked; draw(); });
+    $$('[data-edit]', m).forEach(b => b.onclick = () => {
+      const i = +b.dataset.edit;
+      openEditor(tickets[i], { onSave: t => { tickets[i] = t; reopenReview(tickets, sel); }, onCancel: () => reopenReview(tickets, sel), title: 'Fix this bet' });
+    });
+    $('#addSel', m).onclick = () => {
+      const add = tickets.filter((t, i) => sel[i]);
+      S.tickets.push(...add);
+      save(); closeModal(); switchTab('active'); render();
+      toast(`Added ${add.length} bet${add.length > 1 ? 's' : ''}`, 'Live tracking has started.', 'hit');
+      poll();
+    };
+  };
+  draw();
+}
+function reopenReview(tickets, sel) {
+  const m = openModal(`<div class="modal-h"><h2>Add bets from a screenshot</h2><button class="x">×</button></div>
+    <div class="modal-b" id="impBody"></div><div class="modal-f" id="impFoot"></div>`);
+  showReview(m, tickets);
+}
+
+/* ---------- Ticket editor (manual add / edit) ---------- */
+function blankLeg(sport = 'nfl') { return { id: uid(), sport, type: 'prop', player: '', team: '', opp: '', stat: sport === 'nfl' ? 'rushingYards' : 'points', mode: 'atleast', line: null, odds: null, result: 'pending', value: 0 }; }
+const TRACK_KEYS = ['sport', 'type', 'player', 'team', 'opp', 'stat', 'mode', 'line'];
+
+function openEditor(ticket, opts = {}) {
+  const isNew = !ticket;
+  const t = ticket ? clone(ticket) : { id: uid(), ticketNo: '', placedAt: new Date().toISOString(), createdAt: new Date().toISOString(), risk: '', toWin: '', legs: [blankLeg()], status: 'open' };
+  const origLegs = new Map((ticket ? ticket.legs : []).map(l => [l.id, l]));
+  const m = openModal(`
+    <div class="modal-h"><h2>${esc(opts.title || (isNew ? 'Enter a bet' : 'Edit bet'))}</h2><button class="x">×</button></div>
+    <div class="modal-b" id="edBody"></div>
+    <div class="modal-f"><span class="left" id="edErr" style="color:var(--red)"></span><button class="btn plain" id="edCancel">Cancel</button><button class="btn blue" id="edSave">${isNew ? 'Add bet' : 'Save'}</button></div>`);
+  const local = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+
+  function teamList(sport) { return sport === 'nfl' ? 'dl-nfl' : sport === 'nba' ? 'dl-nba' : ''; }
+  function legEditor(l, i) {
+    const tl = teamList(l.sport);
+    const f = (k, label, val, extra = '', span = '') => `<div class="fld ${span}"><label>${label}</label><input data-k="${k}" value="${esc(val ?? '')}" ${extra}></div>`;
+    const sel = (k, label, opts, val, span = '') => `<div class="fld ${span}"><label>${label}</label><select data-k="${k}">${Object.entries(opts).map(([v, n]) => `<option value="${v}" ${String(val) === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+    let body = '';
+    const teamF = (lab) => f('team', lab, l.team, tl ? `list="${tl}"` : '', 'span2');
+    const oppF = f('opp', 'Opponent', l.opp, tl ? `list="${tl}"` : '', 'span2');
+    if (l.type === 'prop') {
+      body = f('player', 'Player', l.player, '', 'span2') + sel('stat', 'Stat', statsFor(l.sport), l.stat, 'span2') +
+        teamF("Player's team") + oppF +
+        sel('mode', 'Needs', { atleast: 'At least (X+)', over: 'Over', under: 'Under' }, l.mode || 'atleast', 'span2') +
+        f('line', 'Number', l.line, 'type="number" step="0.5"', 'span2');
+    } else if (l.type === 'spread') {
+      body = teamF('Team you bet on') + oppF + f('line', 'Spread (e.g. -5.5)', l.line, 'type="number" step="0.5"', 'span2') + f('odds', 'Odds (optional)', l.odds, 'type="number"', 'span2');
+    } else if (l.type === 'moneyline') {
+      body = teamF('Team you bet on') + oppF + f('odds', 'Odds (optional)', l.odds, 'type="number"', 'span2');
+    } else {
+      body = teamF(l.type === 'teamtotal' ? 'Team' : 'Team (either side)') + oppF +
+        sel('mode', 'Over / Under', { over: 'Over', under: 'Under' }, l.mode === 'under' ? 'under' : 'over', 'span2') +
+        f('line', 'Points', l.line, 'type="number" step="0.5"', 'span2');
+    }
+    return `<div class="leg-ed" data-i="${i}">
+      <div class="leg-ed-h">Leg ${i + 1}${t.legs.length > 1 ? '<button class="link del" data-rm>Remove</button>' : ''}</div>
+      <div class="form-grid">
+        ${sel('sport', 'Sport', { nfl: 'NFL', nba: 'NBA', ncaab: 'College basketball' }, l.sport)}
+        ${sel('type', 'Bet type', LEG_TYPES, l.type)}
+        ${sel('manual', 'Result', { '': 'Track automatically', hit: 'Hit', lost: 'Lost', push: 'Push', void: 'Void' }, l.manual || '', 'span2')}
+        ${body}
+      </div></div>`;
+  }
+  function draw() {
+    $('#edBody', m).innerHTML = `
+      <div class="form-grid">
+        <div class="fld"><label>Wager ($)</label><input id="edRisk" type="number" step="0.01" value="${esc(t.risk)}"></div>
+        <div class="fld"><label>To win ($)</label><input id="edWin" type="number" step="0.01" value="${esc(t.toWin)}"></div>
+        <div class="fld"><label>Placed</label><input id="edPlaced" type="datetime-local" value="${local(t.placedAt || Date.now())}"></div>
+        <div class="fld"><label>Ticket # (optional)</label><input id="edNo" value="${esc(t.ticketNo)}"></div>
+      </div>
+      <div class="section-h">Legs <span style="font-weight:400;color:var(--muted);margin-left:8px;font-size:12.5px">One leg = straight bet; two or more = parlay</span><button class="btn plain" id="addLeg">+ Add leg</button></div>
+      ${t.legs.map(legEditor).join('')}
+      <datalist id="dl-nfl">${NFL_TEAMS.map(n => `<option value="${n}">`).join('')}</datalist>
+      <datalist id="dl-nba">${NBA_TEAMS.map(n => `<option value="${n}">`).join('')}</datalist>`;
+    $('#edRisk', m).oninput = e => t.risk = e.target.value;
+    $('#edWin', m).oninput = e => t.toWin = e.target.value;
+    $('#edPlaced', m).onchange = e => { const d = new Date(e.target.value); if (!isNaN(d)) t.placedAt = d.toISOString(); };
+    $('#edNo', m).oninput = e => t.ticketNo = e.target.value;
+    $('#addLeg', m).onclick = () => { t.legs.push(blankLeg(t.legs.length ? t.legs[t.legs.length - 1].sport : 'nfl')); draw(); };
+    $$('.leg-ed', m).forEach(box => {
+      const l = t.legs[+box.dataset.i];
+      const rm = $('[data-rm]', box); if (rm) rm.onclick = () => { t.legs.splice(+box.dataset.i, 1); draw(); };
+      $$('[data-k]', box).forEach(inp => {
+        const k = inp.dataset.k;
+        const ev = inp.tagName === 'SELECT' ? 'onchange' : 'oninput';
+        inp[ev] = () => {
+          let v = inp.value;
+          if (k === 'line' || k === 'odds') v = v === '' ? null : +v;
+          if (k === 'manual') v = v || undefined;
+          l[k] = v;
+          if (k === 'sport') { if (!statsFor(v)[l.stat]) l.stat = v === 'nfl' ? 'rushingYards' : 'points'; draw(); }
+          if (k === 'type') {
+            if (v === 'spread' || v === 'moneyline') l.mode = null;
+            else if (v === 'prop') l.mode = l.mode || 'atleast';
+            else l.mode = l.mode === 'under' ? 'under' : 'over';
+            draw();
+          }
+        };
+      });
+    });
+  }
+  draw();
+  const cancel = () => { if (opts.onCancel) opts.onCancel(); else closeModal(); };
+  $('#edCancel', m).onclick = cancel;
+  $$('.x', m).forEach(b => b.onclick = cancel);
+  $('#edSave', m).onclick = () => {
+    const err = [];
+    if (!t.legs.length) err.push('Add at least one leg.');
+    t.legs.forEach((l, i) => { const p = legProblems(l); if (p.length) err.push(`Leg ${i + 1} is missing: ${p.join(', ')}.`); });
+    if (!(+t.risk > 0)) err.push('Enter the wager.');
+    if (err.length) { $('#edErr', m).textContent = err[0]; return; }
+    t.risk = +t.risk; t.toWin = +t.toWin || 0;
+    for (const l of t.legs) {
+      const o = origLegs.get(l.id);
+      if (!o || TRACK_KEYS.some(k => String(o[k] ?? '') !== String(l[k] ?? ''))) {
+        delete l.eventId; delete l.finalDone; delete l.game; l.result = 'pending'; l.value = 0; l.note = '';
+      }
+      if (!l.manual) delete l.manual;
+    }
+    if (opts.onSave) { opts.onSave(t); return; }
+    if (t.status === 'open' || !t.manualStatus) { t.status = computeTicketStatus(t); if (t.status !== 'open' && !t.settledAt) t.settledAt = new Date().toISOString(); if (t.status === 'open') delete t.settledAt; }
+    const i = S.tickets.findIndex(x => x.id === t.id);
+    if (i >= 0) S.tickets[i] = t; else S.tickets.push(t);
+    save(); closeModal(); render(); poll();
+  };
+}
+
+/* ---------- Manual settle ---------- */
+function openSettle(t) {
+  const m = openModal(`
+    <div class="modal-h"><h2>Set the result</h2><button class="x">×</button></div>
+    <div class="modal-b"><div style="color:var(--muted);margin-bottom:14px">Use this if your sportsbook graded the bet differently (for example a voided leg), or to move it back to tracking.</div>
+      <div class="settle-grid">
+        <button class="btn plain" data-s="won" style="color:var(--green)">Won (+${money(t.toWin)})</button>
+        <button class="btn plain" data-s="lost" style="color:var(--red)">Lost (-${money(t.risk)})</button>
+        <button class="btn plain" data-s="push">Push (wager back)</button>
+        <button class="btn plain" data-s="void">Void / canceled</button>
+      </div>
+      <button class="btn plain" data-s="" style="width:100%;justify-content:center;margin-top:10px">Go back to automatic tracking</button>
+    </div>`, 'sm');
+  $$('[data-s]', m).forEach(b => b.onclick = () => {
+    const s = b.dataset.s;
+    if (s) { t.manualStatus = s; t.status = s; t.settledAt = t.settledAt || new Date().toISOString(); }
+    else { delete t.manualStatus; t.status = computeTicketStatus(t); if (t.status === 'open') delete t.settledAt; else t.settledAt = t.settledAt || new Date().toISOString(); }
+    save(); closeModal(); render(); poll();
+  });
+}
+
+/* ---------- Settings ---------- */
+function drawPhoneBox(m) {
+  const st = S.settings, box = $('#phoneBox', m);
+  const tokenLink = 'https://github.com/settings/tokens/new?scopes=public_repo,gist&description=Bet%20Tracker%20phone%20app';
+  if (st.phoneUrl) {
+    const mail = 'mailto:?subject=' + encodeURIComponent('Bet Tracker phone link') + '&body=' + encodeURIComponent('Open this on your phone in Chrome, then menu > Add to Home screen:\n\n' + st.phoneUrl);
+    box.innerHTML = `<div><b>Your phone link</b> — open it on your phone in Chrome, then tap ⋮ → <b>Add to Home screen</b>.</div>
+      <div class="copyrow"><input readonly value="${esc(st.phoneUrl)}" id="pUrl"><button class="btn plain" id="pCopy">Copy</button><a class="btn plain" href="${mail}" style="text-decoration:none">Email it</a></div>
+      <div class="progress-msg ${st.syncError ? 'err' : ''}">${st.syncError ? 'Last sync failed: ' + esc(st.syncError) : st.lastPush ? 'Bets last sent to your phone ' + esc(fmtPlaced(st.lastPush)) + '. Sends automatically whenever something changes.' : 'Ready.'}</div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn plain" id="pSync">Send to phone now</button><button class="btn plain" id="pRedo">Update phone app</button></div>
+      <div class="progress-msg" id="pMsg"></div>`;
+    $('#pCopy', box).onclick = () => { const i = $('#pUrl', box); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value) : document.execCommand('copy'); $('#pCopy', box).textContent = 'Copied'; };
+    $('#pSync', box).onclick = async () => { $('#pMsg', box).textContent = 'Sending…'; await pushGist(true); save(); drawPhoneBox(m); };
+    $('#pRedo', box).onclick = () => runSetup(m, $('#pMsg', box));
+    return;
+  }
+  box.innerHTML = `<div>See your cards on your phone, anywhere. One-time setup, about 5 minutes:</div>
+    <ol>
+      <li>Create a free account at <a href="https://github.com/signup" target="_blank">github.com/signup</a> (skip if you have one).</li>
+      <li><a href="${tokenLink}" target="_blank">Click here to make an access key</a>. Under <b>Expiration</b> pick <b>No expiration</b>, leave the two boxes it pre-ticked (gist, public_repo), scroll down and click <b>Generate token</b>.</li>
+      <li>Copy the key it shows (starts with <b>ghp_</b>) and paste it here:</li>
+    </ol>
+    <div class="copyrow"><input type="password" id="pTok" placeholder="ghp_..." value="${esc(st.ghToken || '')}"><button class="btn blue" id="pGo">Set up phone app</button></div>
+    <div class="progress-msg" id="pMsg"></div>`;
+  $('#pGo', box).onclick = () => { st.ghToken = $('#pTok', box).value.trim(); if (!st.ghToken) { $('#pMsg', box).textContent = 'Paste the key first.'; return; } runSetup(m, $('#pMsg', box)); };
+}
+async function runSetup(m, msgEl) {
+  $$('#phoneBox button', m).forEach(b => b.disabled = true);
+  msgEl.className = 'progress-msg';
+  try {
+    await setupPhone(t => msgEl.textContent = t);
+    save(); drawPhoneBox(m);
+    const box = $('#phoneBox', m);
+    box.insertAdjacentHTML('afterbegin', '<div class="callout" style="background:var(--green-l);border-color:#b8e3c8;color:#0b5e2c">Done! The first time, the link can take 1–2 minutes to start working.</div>');
+  } catch (e) {
+    msgEl.className = 'progress-msg err'; msgEl.textContent = e.message;
+    $$('#phoneBox button', m).forEach(b => b.disabled = false);
+  }
+}
+function openPhoneSettings() {
+  const st = S.settings;
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const m = openModal(`
+    <div class="modal-h"><h2>Settings</h2><button class="x">×</button></div>
+    <div class="modal-b">
+      <div class="set-row"><div class="lbl">Alerts<small>Pop-up when a leg hits or misses and when a bet settles, while Bet Tracker is open. ${perm === 'denied' ? '<span style="color:var(--red)">Blocked — allow notifications for this site in Chrome settings.</span>' : ''}</small></div>
+        <label class="switch"><input type="checkbox" id="sNotify" ${st.notify ? 'checked' : ''}><span></span></label></div>
+      <div class="set-row"><div class="lbl">Sound<small>A short chime with each alert</small></div>
+        <label class="switch"><input type="checkbox" id="sSound" ${st.sound ? 'checked' : ''}><span></span></label></div>
+      <div class="set-row"><div class="lbl">Check stats every (seconds)</div><input id="sPoll" type="number" min="10" value="${esc(st.pollSec)}" style="width:80px;border:1px solid #cfd8e3;border-radius:9px;padding:7px 9px"></div>
+      <div class="set-row"><div class="lbl">Test alert</div><button class="btn plain" id="sTest">Send test alert</button></div>
+      <div class="set-row"><div class="lbl">Sync with PC<small>${GIST_ID ? 'Connected. Bets are added and edited on your PC.' : 'Not connected yet — open the phone link from your PC.'}</small></div><button class="btn plain" id="sSyncNow">Sync now</button></div>
+    </div>
+    <div class="modal-f"><button class="btn plain x">Cancel</button><button class="btn blue" id="sSave">Save</button></div>`, 'sm');
+  $('#sTest', m).onclick = async () => {
+    if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+    const prev = { ...S.settings }; S.settings.notify = $('#sNotify', m).checked; S.settings.sound = $('#sSound', m).checked;
+    notify('✅ Test alert', 'This is what a leg hitting looks like.', 'hit');
+    Object.assign(S.settings, prev);
+  };
+  $('#sSyncNow', m).onclick = () => { gistEtag = ''; syncFromGist(); closeModal(); };
+  $('#sSave', m).onclick = async () => {
+    st.sound = $('#sSound', m).checked; st.notify = $('#sNotify', m).checked;
+    st.pollSec = Math.max(10, +$('#sPoll', m).value || 20);
+    if (st.notify && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+    save(); closeModal(); render();
+  };
+}
+function openSettings() {
+  if (PHONE) return openPhoneSettings();
+  const st = S.settings;
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const m = openModal(`
+    <div class="modal-h"><h2>Settings</h2><button class="x">×</button></div>
+    <div class="modal-b">
+      <div class="fld" style="margin-bottom:6px"><label>Anthropic API key (used only to read screenshots)</label>
+        <div style="display:flex;gap:8px"><input id="sKey" type="password" placeholder="sk-ant-..." value="${esc(st.apiKey)}" style="flex:1"><button class="btn plain" id="sShow">Show</button></div></div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:14px">Create one at console.anthropic.com → API Keys. It's saved only on this PC.</div>
+      <div class="form-grid" style="grid-template-columns:2fr 1fr;margin-bottom:8px">
+        <div class="fld"><label>Model for reading screenshots</label><input id="sModel" value="${esc(st.model)}"></div>
+        <div class="fld"><label>Check stats every (seconds)</label><input id="sPoll" type="number" min="10" value="${esc(st.pollSec)}"></div>
+      </div>
+      <div class="set-row"><div class="lbl">Desktop alerts<small>Pop-up when a leg hits or misses and when a bet settles. ${perm === 'denied' ? '<span style="color:var(--red)">Blocked — allow notifications for this app in the browser settings.</span>' : ''}</small></div>
+        <label class="switch"><input type="checkbox" id="sNotify" ${st.notify ? 'checked' : ''}><span></span></label></div>
+      <div class="set-row"><div class="lbl">Sound<small>A short chime with each alert</small></div>
+        <label class="switch"><input type="checkbox" id="sSound" ${st.sound ? 'checked' : ''}><span></span></label></div>
+      <div class="set-row"><div class="lbl">Test alert</div><button class="btn plain" id="sTest">Send test alert</button></div>
+      <div class="section-h" style="margin:14px 0 4px">Phone app</div>
+      <div class="phone-box" id="phoneBox"></div>
+      <div class="set-row" style="margin-top:6px"><div class="lbl">Your data<small>${hasServer ? 'Saved automatically on this PC.' : 'Saved in this browser.'}</small></div>
+        <button class="btn plain" id="sExport">Export</button><button class="btn plain" id="sImport">Import</button><input type="file" id="sFile" accept=".json" hidden></div>
+    </div>
+    <div class="modal-f"><button class="btn plain x">Cancel</button><button class="btn blue" id="sSave">Save</button></div>`);
+  $('#sShow', m).onclick = () => { const k = $('#sKey', m); k.type = k.type === 'password' ? 'text' : 'password'; };
+  drawPhoneBox(m);
+  $('#sTest', m).onclick = async () => {
+    if ($('#sNotify', m).checked && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+    const prev = { ...S.settings }; S.settings.notify = $('#sNotify', m).checked; S.settings.sound = $('#sSound', m).checked;
+    notify('✅ Test alert', 'This is what a leg hitting looks like.', 'hit');
+    Object.assign(S.settings, prev);
+  };
+  $('#sExport', m).onclick = () => {
+    const a = document.createElement('a');
+    const data = clone(S); data.settings.apiKey = ''; data.settings.ghToken = '';
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = `bet-tracker-backup-${ymd(new Date())}.json`; a.click();
+  };
+  $('#sImport', m).onclick = () => $('#sFile', m).click();
+  $('#sFile', m).onchange = async e => {
+    try {
+      const d = JSON.parse(await e.target.files[0].text());
+      if (!Array.isArray(d.tickets)) throw new Error();
+      const have = new Set(S.tickets.map(t => t.id));
+      const add = d.tickets.filter(t => !have.has(t.id));
+      S.tickets.push(...add); save(); render();
+      toast('Imported', `${add.length} bet${add.length === 1 ? '' : 's'} added from the backup.`, 'hit');
+    } catch (err) { toast("Couldn't import", 'That file is not a Bet Tracker backup.', 'lost'); }
+  };
+  $('#sSave', m).onclick = async () => {
+    st.apiKey = $('#sKey', m).value.trim();
+    st.model = $('#sModel', m).value.trim() || 'claude-sonnet-5-5';
+    st.pollSec = Math.max(10, +$('#sPoll', m).value || 20);
+    st.sound = $('#sSound', m).checked;
+    st.notify = $('#sNotify', m).checked;
+    if (st.notify && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+    save(); closeModal(); render();
+  };
+}
+
+/* ============================== wiring ============================== */
+function switchTab(t) {
+  tab = t;
+  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('#viewActive').hidden = t !== 'active';
+  $('#viewSettled').hidden = t !== 'settled';
+}
+$$('.tab').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$$('#histFilter button').forEach(b => b.onclick = () => { histFilter = b.dataset.f; $$('#histFilter button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+$('#btnImport').onclick = () => openImport();
+$('#btnManual').onclick = () => openEditor(null);
+$('#btnSettings').onclick = openSettings;
+$('#liveStatus').onclick = () => { sbCache.clear(); poll(); };
+document.addEventListener('click', e => {
+  const o = e.target.closest('[data-open]');
+  if (o) { o.dataset.open === 'import' ? openImport() : openEditor(null); return; }
+  const b = e.target.closest('.card [data-act]');
+  if (!b) return;
+  const t = S.tickets.find(x => x.id === b.closest('.card').dataset.id);
+  if (!t) return;
+  if (b.dataset.act === 'edit') openEditor(t);
+  else if (b.dataset.act === 'settle') openSettle(t);
+  else if (b.dataset.act === 'delete' && confirm('Delete this bet? This cannot be undone.')) { S.tickets = S.tickets.filter(x => x !== t); save(); render(); }
+});
+document.addEventListener('paste', e => {
+  const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(f => f.type.startsWith('image/'));
+  if (!f) return;
+  e.preventDefault();
+  const m = $('#drop');
+  if (m) loadImageFile(f, m.closest('.modal')); else openImport(f);
+});
+document.addEventListener('dragover', e => { if (!$('#modalRoot').innerHTML) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  if ($('#modalRoot').innerHTML) return;
+  e.preventDefault();
+  const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
+  if (f) openImport(f);
+});
+setInterval(renderStatus, 1000);
+setInterval(() => { if (hasServer) fetch('/ping', { cache: 'no-store' }).catch(() => {}); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastPoll > nextDelay * 1000) poll(); });
+
+(async () => {
+  if (PHONE) {
+    document.body.classList.add('phone');
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
+  }
+  await load();
+  scanAlerts(true);
+  render();
+  poll();
+  if (PHONE) {
+    syncFromGist();
+    setInterval(syncFromGist, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastSync > 15000) syncFromGist(); });
+  } else if (S.settings.ghToken && S.settings.gistId) {
+    pushGist(true);
+  }
+})();
+</script>
+</body>
+</html>
