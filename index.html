@@ -126,6 +126,9 @@ main{max-width:1240px;margin:0 auto;padding:20px}
 .meter.under .fill{background:linear-gradient(90deg,#7ccf9c,#e2b13c)}
 .meter.under.danger .fill{background:var(--amber)}
 .meter .goal{position:absolute;right:-1px;top:-4px;bottom:-4px;width:2px;background:#9aa6b5;border-radius:2px}
+.vs{position:relative;height:8px;background:#f3c6c6;border-radius:6px;margin:10px 0 5px;overflow:hidden;display:flex}
+.vs-a{height:100%;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.vs-mid{position:absolute;left:50%;top:0;bottom:0;width:2px;background:#fff;opacity:.9}
 .meter-lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .game{font-size:12px;color:var(--muted);margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .game .ldot{width:6px;height:6px;border-radius:50%;background:var(--red);animation:pulseb 1.4s infinite}
@@ -302,7 +305,33 @@ const BB_STATS = {
   blocks: 'Blocks', turnovers: 'Turnovers', pra: 'Pts + Reb + Ast', pr: 'Pts + Reb', pa: 'Pts + Ast',
   ra: 'Reb + Ast', stocks: 'Steals + Blocks',
 };
-const LEG_TYPES = { prop: 'Player prop', spread: 'Spread', moneyline: 'Moneyline', total: 'Game total', teamtotal: 'Team total' };
+const LEG_TYPES = { prop: 'Player prop', matchup: 'Head to head', combo: 'Combined players', leader: 'Stat leader', spread: 'Spread', moneyline: 'Moneyline', total: 'Game total', teamtotal: 'Team total' };
+const MULTI = new Set(['matchup', 'combo', 'leader']);
+const PERIODS = { game: 'Full game', '1h': '1st half', '2h': '2nd half', q1: '1st quarter', q2: '2nd quarter', q3: '3rd quarter', q4: '4th quarter' };
+const isPeriod = l => l.period && l.period !== 'game';
+function legUnits(l) {
+  if (l.type === 'matchup') return [...(l.sideA || []), ...(l.sideB || [])];
+  if (l.type === 'combo') return l.players || [];
+  if (l.type === 'leader') { if (!l.lead) l.lead = { player: l.player, team: l.team }; return [l.lead, ...(l.rivals || [])]; }
+  return [];
+}
+const lastName = n => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 && /^(jr|sr|ii|iii|iv)\.?$/i.test(p[p.length - 1]) ? p[p.length - 2] : p[p.length - 1] || ''; };
+const names = arr => (arr || []).map(u => u.player).filter(Boolean).join(' & ');
+const shortNames = arr => (arr || []).map(u => lastName(u.player)).join(' + ');
+function defKey(l) {
+  const u = a => (a || []).map(x => norm(x.player) + '|' + norm(x.team)).join(',');
+  return [l.sport, l.type, norm(l.player), norm(l.team), norm(l.opp), l.stat, l.mode, l.line, l.rule, l.handicap, l.period || 'game',
+    u(l.sideA), u(l.sideB), u(l.players), u(l.rivals)].join('#');
+}
+const unitsToText = arr => (arr || []).map(u => u.team ? `${u.player} (${u.team})` : u.player).join('\n');
+const textToUnits = txt => String(txt || '').split(/\n|;/).map(x => x.trim()).filter(Boolean).map(x => {
+  const m = x.match(/^(.*?)\s*\((.+)\)\s*$/); return m ? { player: m[1].trim(), team: m[2].trim() } : { player: x, team: '' };
+});
+function fillUnitTeams(l) {
+  const fill = (arr, t) => (arr || []).forEach(u => { if (!u.team) u.team = t || ''; });
+  fill(l.sideA, l.team); fill(l.sideB, l.opp || l.team); fill(l.players, l.team); fill(l.rivals, l.opp || l.team);
+  if (l.type === 'leader' && (!l.lead || l.lead.player !== l.player || l.lead.team !== l.team)) l.lead = { player: l.player, team: l.team };
+}
 const statsFor = sp => sp === 'nfl' ? NFL_STATS : BB_STATS;
 const statName = l => statsFor(l.sport)[l.stat] || l.stat || 'Stat';
 
@@ -444,7 +473,7 @@ function mergeIncoming(inc) {
     const lmap = new Map(lt.legs.map(l => [l.id, l]));
     it.legs = it.legs.map(il => {
       const ll = lmap.get(il.id);
-      if (!ll || TRACK_KEYS.some(k => String(ll[k] ?? '') !== String(il[k] ?? ''))) return il;
+      if (!ll || defKey(ll) !== defKey(il)) return il;
       if (RANK(ll.result) >= RANK(il.result)) { const m = { ...ll }; if (il.manual) m.manual = il.manual; else delete m.manual; return m; }
       return il;
     });
@@ -522,6 +551,9 @@ function legTitle(l) {
   const ou = l.mode === 'under' ? 'Under' : 'Over';
   switch (l.type) {
     case 'prop': return l.player || 'Player';
+    case 'matchup': return `${names(l.sideA) || 'Side A'} vs ${names(l.sideB) || 'Side B'}`;
+    case 'combo': return names(l.players) || 'Players';
+    case 'leader': return l.player || 'Player';
     case 'spread': return `${l.team || 'Team'} ${fmtLine(l.line)}`;
     case 'moneyline': return `${l.team || 'Team'} to win`;
     case 'total': return `${ou} ${l.line} total points`;
@@ -531,11 +563,17 @@ function legTitle(l) {
 }
 function legSub(l) {
   const vs = l.opp ? ` vs ${l.opp}` : '';
+  const per = isPeriod(l) ? ` · ${PERIODS[l.period] || l.period}` : '';
+  if (MULTI.has(l.type)) {
+    if (l.type === 'matchup') return `Head to head · ${statName(l)}${+l.handicap ? ` (${fmtLine(l.handicap)} to ${shortNames(l.sideA)})` : ''} · ${l.rule === 'gt' ? 'must have more' : 'ties win'}${per}`;
+    if (l.type === 'combo') return `Combined ${l.mode === 'atleast' ? l.line + '+' : (l.mode === 'under' ? 'Under ' : 'Over ') + l.line} ${statName(l)}${per}`;
+    return `Most ${statName(l)} ${(l.rivals || []).length ? 'vs ' + names(l.rivals) : 'in the game'}${per}`;
+  }
   switch (l.type) {
     case 'prop':
       if (l.stat === 'anytimeTD' && l.mode === 'atleast' && +l.line === 1) return 'Anytime touchdown';
-      if (l.mode === 'atleast') return `${l.line}+ ${statName(l)}`;
-      return `${l.mode === 'under' ? 'Under' : 'Over'} ${l.line} ${statName(l)}`;
+      if (l.mode === 'atleast') return `${l.line}+ ${statName(l)}${per}`;
+      return `${l.mode === 'under' ? 'Under' : 'Over'} ${l.line} ${statName(l)}${per}`;
     case 'spread': return `Spread${l.odds ? ' (' + fmtLine(l.odds) + ')' : ''}${vs}`;
     case 'moneyline': return `Moneyline${l.odds ? ' (' + fmtLine(l.odds) + ')' : ''}${vs}`;
     case 'total': return `Game total · ${l.team || ''}${l.opp ? ' vs ' + l.opp : ''}`;
@@ -543,7 +581,7 @@ function legSub(l) {
   }
   return '';
 }
-function legOneLine(l) { return l.type === 'prop' ? `${legTitle(l)} — ${legSub(l)}` : legTitle(l); }
+function legOneLine(l) { return (l.type === 'prop' || MULTI.has(l.type)) ? `${legTitle(l)} — ${legSub(l)}` : legTitle(l); }
 
 /* ============================== evaluation ============================== */
 function propEval(l, v, final) {
@@ -749,7 +787,7 @@ function gameSnap(ev) {
 function evalLeg(l, ev, sum) {
   if (ev.state === 'pre') { l.result = 'pending'; if (l.type === 'prop') l.value = l.value || 0; l.note = ''; return; }
   if (ev.state === 'post' && !ev.completed) { l.note = 'Game postponed or canceled — check with your sportsbook'; return; }
-  const final = ev.state === 'post';
+  const final = ev.state === 'post' && !isPeriod(l);
   const teamC = bestComp(l.team, ev.comps);
   const oppC = ev.comps.find(c => c !== teamC);
   l.note = '';
@@ -786,7 +824,77 @@ function evalLeg(l, ev, sum) {
       break;
     }
   }
+  if (isPeriod(l)) {
+    if (FINAL.includes(l.result) && l.type === 'prop' && l.mode !== 'under') { /* an over can't un-hit, but this number is full-game */ }
+    l.result = 'live';
+    l.note = `${PERIODS[l.period] || 'Partial-game'} bet — numbers shown are for the full game. Settle it manually when your book grades it.`;
+    if (ev.state === 'post') l.finalDone = true;
+    return;
+  }
   if (final) l.finalDone = true;
+}
+
+/* ---------- multi-player legs (head to head, combined, stat leader) ---------- */
+function allPlayerValues(sum, l) {
+  const seen = new Map();
+  for (const tm of (sum && sum.boxscore && sum.boxscore.players) || []) for (const g of tm.statistics || []) for (const a of g.athletes || []) {
+    const n = a.athlete && a.athlete.displayName;
+    if (n && !seen.has(n)) { const r = playerStat(sum, { sport: l.sport, stat: l.stat, player: n }); seen.set(n, r.found ? r.value : 0); }
+  }
+  return seen;
+}
+function evalMulti(l, evById, sums) {
+  const units = legUnits(l);
+  if (!units.length) { l.note = 'Add the players for this bet'; return null; }
+  const evs = new Map();
+  for (const u of units) {
+    if (!u.eventId) { l.note = `Looking for ${u.player || 'a player'}'s game${u.team ? '' : ' — add their team'}`; return null; }
+    const ev = evById.get(u.eventId) || (sums[u.eventId] ? eventFromSummary(sums[u.eventId], l.sport, u.eventId) : null);
+    if (!ev) { l.note = 'Game not on the schedule yet — will keep checking'; return null; }
+    evs.set(u.eventId, ev);
+  }
+  const list = [...evs.values()];
+  l.game = gameSnap(list[0]);
+  l.note = '';
+  if (list.every(e => e.state === 'pre')) { l.result = 'pending'; units.forEach(u => u.value = 0); l.value = 0; l.value2 = 0; return list; }
+  if (list.some(e => e.state === 'post' && !e.completed)) { l.note = 'A game was postponed or canceled — check with your sportsbook'; return list; }
+  for (const u of units) {
+    const ev = evs.get(u.eventId);
+    if (ev.state === 'pre') { u.value = 0; continue; }
+    const sum = sums[u.eventId];
+    if (!sum) return list; // try again next round
+    const r = playerStat(sum, { sport: l.sport, stat: l.stat, player: u.player, team: u.team });
+    u.value = r.found ? r.value : 0;
+    if (!r.found && ev.state === 'post') l.note = `No stats recorded for ${u.player} — your book may void this bet`;
+  }
+  const final = list.every(e => e.state === 'post') && !isPeriod(l);
+  const sumOf = arr => (arr || []).reduce((a, u) => a + (+u.value || 0), 0);
+  if (l.type === 'matchup') {
+    const a = sumOf(l.sideA) + (+l.handicap || 0), b = sumOf(l.sideB);
+    l.value = +a.toFixed(1); l.value2 = b;
+    const ahead = l.rule === 'gt' ? a > b : a >= b;
+    l.result = final ? (ahead ? 'hit' : (l.rule === 'gt' && a === b ? 'push' : 'lost')) : 'live';
+  } else if (l.type === 'combo') {
+    l.value = sumOf(l.players);
+    l.result = propEval(l, l.value, final);
+    if (isPeriod(l)) l.result = 'live';
+  } else {
+    const mine = +l.lead.value || 0;
+    let best = -Infinity;
+    if ((l.rivals || []).length) best = Math.max(...l.rivals.map(u => +u.value || 0));
+    else {
+      const sum = sums[l.lead.eventId];
+      if (!sum) return list;
+      for (const [n, v] of allPlayerValues(sum, l)) if (normPlayer(n) !== normPlayer(l.player)) best = Math.max(best, v);
+      if (best === -Infinity) best = 0;
+    }
+    l.value = mine; l.value2 = best;
+    l.result = final ? (mine > best ? 'hit' : mine === best ? 'push' : 'lost') : 'live';
+    if (final && mine === best) l.note = 'Tied for the lead — books usually apply dead-heat rules; check how yours graded it';
+  }
+  if (isPeriod(l)) { l.result = 'live'; l.note = `${PERIODS[l.period] || 'Partial-game'} bet — numbers shown are for the full game. Settle it manually when your book grades it.`; }
+  if (list.every(e => e.state === 'post')) l.finalDone = true;
+  return list;
 }
 
 /* ============================== polling ============================== */
@@ -811,6 +919,16 @@ async function poll() {
 
     for (const x of legs) {
       const l = x.l;
+      if (MULTI.has(l.type)) {
+        const guard = new Date(x.t.placedAt || x.t.createdAt || Date.now()).getTime();
+        for (const u of legUnits(l)) {
+          if (u.eventId || !u.team) continue;
+          const other = norm(u.team) === norm(l.team) ? l.opp : norm(u.team) === norm(l.opp) ? l.team : '';
+          const ev = findEvent({ team: u.team, opp: other }, evLists[l.sport] || [], guard);
+          if (ev) u.eventId = ev.id;
+        }
+        continue;
+      }
       let ev = l.eventId ? evById.get(l.eventId) : null;
       if (!ev && !l.eventId && l.team) {
         const guard = new Date(x.t.placedAt || x.t.createdAt || Date.now()).getTime();
@@ -823,6 +941,15 @@ async function poll() {
     const need = new Map();
     for (const x of legs) {
       const l = x.l;
+      if (MULTI.has(l.type)) {
+        if (l.finalDone) continue;
+        for (const u of legUnits(l)) {
+          if (!u.eventId) continue;
+          const ev = evById.get(u.eventId);
+          if (!ev || ev.state === 'in' || ev.state === 'post') need.set(u.eventId, l.sport);
+        }
+        continue;
+      }
       if (!l.eventId || l.finalDone) continue;
       const ev = x.ev;
       if (!ev) { need.set(l.eventId, l.sport); continue; }
@@ -837,6 +964,15 @@ async function poll() {
     let soonest = Infinity, anyLive = false;
     for (const x of legs) {
       const l = x.l;
+      if (MULTI.has(l.type)) {
+        if (l.finalDone || l.manual) continue;
+        const before = l.result;
+        const lockOver = FINAL.includes(before);
+        const list = evalMulti(l, evById, sums);
+        if (lockOver) l.result = before;
+        if (list) for (const e of list) { if (e.state === 'in') anyLive = true; if (e.state === 'pre') soonest = Math.min(soonest, new Date(e.date).getTime()); }
+        continue;
+      }
       const sum = sums[l.eventId];
       const ev = x.ev || (sum ? eventFromSummary(sum, l.sport, l.eventId) : null);
       if (!ev) {
@@ -964,6 +1100,13 @@ function gameLine(l) {
 function legRightSide(l, res) {
   const g = l.game;
   const started = g && g.state !== 'pre';
+  if (l.type === 'matchup' || l.type === 'leader') {
+    const a = +l.value || 0, b = +l.value2 || 0, d = +(Math.abs(a - b)).toFixed(1);
+    const sub = res === 'hit' ? 'Won' : res === 'lost' ? 'Lost' : res === 'push' ? 'Push' : res === 'void' ? 'Void' : !started ? 'Not started'
+      : a > b ? `Ahead by ${d}` : a < b ? `Behind by ${d}` : (l.type === 'matchup' && l.rule !== 'gt' ? 'Tied (ties win)' : 'Tied');
+    return `<div class="big" ${!started ? 'style="color:var(--faint)"' : ''}>${a}<span style="color:var(--faint);font-weight:600"> – </span>${b}</div><div class="small">${sub}</div>`;
+  }
+  if (l.type === 'combo') return legRightSide({ ...l, type: 'prop' }, res);
   if (l.type === 'prop') {
     const v = l.value || 0;
     if (res === 'hit') return `<div class="big">${v}</div><div class="small">Hit</div>`;
@@ -1001,8 +1144,42 @@ function meterHtml(l, res) {
     <div class="meter-lbl"><span>${v}</span><span>${target}</span></div>`;
 }
 
+function vsMeterHtml(l, res) {
+  const a = Math.max(0, +l.value || 0), b = Math.max(0, +l.value2 || 0);
+  const pct = a + b > 0 ? a / (a + b) * 100 : 50;
+  const leftLbl = l.type === 'matchup' ? shortNames(l.sideA) : lastName(l.player);
+  const rightLbl = l.type === 'matchup' ? shortNames(l.sideB) : ((l.rivals || []).length ? 'Top rival' : 'Best other player');
+  const colA = res === 'lost' ? 'var(--red)' : res === 'hit' ? 'var(--green)' : 'var(--blue)';
+  return `<div class="vs"><div class="vs-a" style="width:${pct}%;background:${colA}"></div><div class="vs-mid"></div></div>
+    <div class="meter-lbl"><span>${esc(leftLbl)} ${a}</span><span>${b} ${esc(rightLbl)}</span></div>`;
+}
+function unitBreakdown(l) {
+  const fmt = arr => (arr || []).map(u => `${esc(lastName(u.player))} <b>${+u.value || 0}</b>`).join(' · ');
+  if (l.type === 'matchup') return `<div class="game">${fmt(l.sideA)} &nbsp;vs&nbsp; ${fmt(l.sideB)}</div>`;
+  if (l.type === 'combo') return `<div class="game">${fmt(l.players)}</div>`;
+  if (l.type === 'leader' && (l.rivals || []).length) return `<div class="game">${fmt(l.rivals)}</div>`;
+  return '';
+}
 function legHtml(l, compact) {
   const res = legResult(l);
+  if (MULTI.has(l.type)) {
+    const sport = SPORTS[l.sport] ? SPORTS[l.sport].label : '';
+    const started = l.game && l.game.state !== 'pre';
+    return `<div class="leg r-${res}">
+    <div class="rail"><span class="dot">${ICON[res] || ''}</span></div>
+    <div class="leg-main">
+      <div class="leg-head">
+        <div><div class="leg-title">${esc(legTitle(l))}<span class="leg-sport">${sport}</span></div><div class="leg-sub">${esc(legSub(l))}</div></div>
+        <div class="leg-val">${legRightSide(l, res)}</div>
+      </div>
+      ${compact ? '' : (l.type === 'combo' ? meterHtml(l, res) : vsMeterHtml(l, res))}
+      ${!compact && started ? unitBreakdown(l) : ''}
+      ${compact ? '' : gameLine(l)}
+      ${l.note && !compact ? `<div class="note">${esc(l.note)}</div>` : ''}
+      ${l.manual ? `<div class="note" style="color:var(--muted)">Result set by you</div>` : ''}
+    </div>
+  </div>`;
+  }
   const showMeter = !compact && l.type === 'prop';
   const sport = SPORTS[l.sport] ? SPORTS[l.sport].label : '';
   return `<div class="leg r-${res}">
@@ -1035,7 +1212,7 @@ function ticketChip(t) {
 function cardHtml(t) {
   const settled = t.status !== 'open';
   const n = t.legs.length;
-  const kind = n > 1 ? `${n}-Leg Parlay` : n === 1 ? (LEG_TYPES[t.legs[0].type] === 'Player prop' ? 'Player Prop' : LEG_TYPES[t.legs[0].type] || 'Bet') : 'Bet';
+  const kind = n > 1 ? `${n}-Leg Parlay` : n === 1 ? ({ prop: 'Player Prop', matchup: 'Head to Head', combo: 'Player Combo', leader: 'Stat Leader' }[t.legs[0].type] || LEG_TYPES[t.legs[0].type] || 'Bet') : 'Bet';
   const odds = americanOdds(t.risk, t.toWin);
   const pl = profit(t);
   const payoutRow = settled
@@ -1210,7 +1387,7 @@ Return ONLY a JSON object, no other text:
 
 Each LEG:
 - "sport": "nfl", "nba", or "ncaab" (men's college basketball). Infer from the teams/players.
-- "type": "prop" (a player's stat), "spread", "moneyline", "total" (combined game points), or "teamtotal".
+- "type": "prop" (one player's stat), "matchup" (player(s) vs player(s) on a stat), "combo" (two or more players' stats added together vs a line), "leader" (a player to have the most of a stat), "spread", "moneyline", "total" (combined game points), or "teamtotal".
 - "player": full player name, properly capitalized (props only; otherwise null).
 - "team": FULL team name, e.g. "San Francisco 49ers", "Duke Blue Devils". For a prop: the player's team. For spread/moneyline/teamtotal: the team bet on. For total: either team in the game.
 - "opp": FULL name of the opposing team in that game, or null if it truly can't be determined. Use every leg and ticket in the screenshot to work out matchups — e.g. "(SF @ NYG)" in one ticket tells you a 49ers player's opponent is the New York Giants in other tickets too.
@@ -1220,6 +1397,12 @@ Each LEG:
 - "mode": "atleast" for lines written like "54+", "over" for "Over X", "under" for "Under X". null for spread/moneyline. An anytime touchdown scorer is stat "anytimeTD", mode "atleast", line 1.
 - "line": number. "54+" -> 54. "Over 56.5" -> 56.5. Spread: the handicap from the backed team's side, e.g. -5.5. Moneyline: null.
 - "odds": American odds for that leg if shown (e.g. -120), else null.
+- "period": "game" unless the bet is only for part of the game: "1h", "2h", "q1", "q2", "q3", "q4".
+- For "matchup": "sideA" and "sideB" are arrays of {"player","team"} (FULL team names) — sideA is the side you are backing (written first / the one that must have more). "rule": "gte" if ties win ("more than or equal", "or more", "≥"), "gt" if they must have strictly more. "handicap": points added to sideA if shown (e.g. +10.5), else 0. "stat" as above. Set "team" to sideA's team and "opp" to sideB's team.
+- For "combo": "players" is an array of {"player","team"}; use "mode" and "line" for the combined number (e.g. "Gibbs + Montgomery 150+ Rush Yds" -> mode "atleast", line 150).
+- For "leader": "player" + "team" for the player you backed; "rivals" = array of {"player","team"} if the bet names the other players, or [] if it is "most in the game"/"top" across everyone.
+
+FanDuel tips: "TOTAL WAGER" is the risk; "TOTAL PAYOUT" includes the wager, so toWin = payout − wager. "ID:" is the ticket number. FanDuel lab/"head to head" bets read like "Jahmyr Gibbs & Jameson Williams more than or equal T.J. Hockenson & Jordan Addison - Receiving Yds" (PLAYERS HEAD TO HEAD RECEIVING YARDS) -> type "matchup", sideA Gibbs+Williams (Detroit Lions), sideB Hockenson+Addison (Minnesota Vikings), rule "gte", stat receivingYards. A Same Game Parlay lists its legs inside one ticket. Use the score box (e.g. Detroit Lions / Minnesota Vikings) to fill teams.
 
 Reading tips: "Handicap Win: SF (-5.5)" is a spread bet on the 49ers at -5.5. "San Francisco 49ers (vs. New York Giants) -7 -120 for Game" is a spread bet, line -7, odds -120. Several selections inside one ticket row form one parlay ticket. Long numeric IDs inside descriptions are internal codes — ignore them. Expand abbreviations (SF, NYG, GB, NOS = New Orleans Saints, TB, etc.) to full team names. Never invent bets that are not in the image.`;
 
@@ -1259,6 +1442,13 @@ function cleanLeg(x) {
     line: num(x.line), odds: num(x.odds), result: 'pending', value: 0 };
   if (type === 'spread' || type === 'moneyline') l.mode = null;
   if (type === 'moneyline') l.line = null;
+  l.period = PERIODS[x.period] ? x.period : 'game';
+  const units = a => Array.isArray(a) ? a.filter(u => u && u.player).map(u => ({ player: String(u.player), team: String(u.team || '') })) : [];
+  if (type === 'matchup') { l.sideA = units(x.sideA); l.sideB = units(x.sideB); l.rule = x.rule === 'gt' ? 'gt' : 'gte'; l.handicap = num(x.handicap) || 0; l.mode = null; l.line = null;
+    if (!l.team && l.sideA[0]) l.team = l.sideA[0].team; if (!l.opp && l.sideB[0]) l.opp = l.sideB[0].team; }
+  if (type === 'combo') { l.players = units(x.players); if (!l.team && l.players[0]) l.team = l.players[0].team; if (!l.mode) l.mode = 'atleast'; }
+  if (type === 'leader') { l.rivals = units(x.rivals); l.mode = null; l.line = null; }
+  if (MULTI.has(type)) fillUnitTeams(l);
   return l;
 }
 function ticketFromParsed(p) {
@@ -1268,6 +1458,15 @@ function ticketFromParsed(p) {
 }
 function legProblems(l) {
   const out = [];
+  if (MULTI.has(l.type)) {
+    if (!statsFor(l.sport)[l.stat]) out.push('stat');
+    if (l.type === 'matchup' && (!(l.sideA || []).length || !(l.sideB || []).length)) out.push('players');
+    if (l.type === 'combo' && (l.players || []).length < 1) out.push('players');
+    if (l.type === 'leader' && !l.player) out.push('player');
+    if (legUnits(l).some(u => !u.team) || (l.type === 'leader' && !l.team)) out.push('team');
+    if (l.type === 'combo' && (l.line === null || l.line === undefined || isNaN(+l.line))) out.push('line');
+    return out;
+  }
   if (!l.team) out.push('team');
   if (l.type === 'prop' && !l.player) out.push('player');
   if (l.type === 'prop' && !statsFor(l.sport)[l.stat]) out.push('stat');
@@ -1356,11 +1555,26 @@ function openEditor(ticket, opts = {}) {
     let body = '';
     const teamF = (lab) => f('team', lab, l.team, tl ? `list="${tl}"` : '', 'span2');
     const oppF = f('opp', 'Opponent', l.opp, tl ? `list="${tl}"` : '', 'span2');
-    if (l.type === 'prop') {
+    const ta = (k, label, arr, span = 'span2') => `<div class="fld ${span}"><label>${label}</label><textarea data-k="${k}" rows="2" style="border:1px solid #cfd8e3;border-radius:9px;padding:8px 10px;font:inherit;resize:vertical">${esc(unitsToText(arr))}</textarea></div>`;
+    const perSel = sel('period', 'Part of game', PERIODS, l.period || 'game', 'span2');
+    if (l.type === 'matchup') {
+      body = ta('sideA_txt', 'Your side (one player per line)', l.sideA) + ta('sideB_txt', 'Other side (one player per line)', l.sideB) +
+        teamF('Your side\'s team') + f('opp', "Other side's team", l.opp, tl ? `list="${tl}"` : '', 'span2') +
+        sel('stat', 'Stat', statsFor(l.sport), l.stat, 'span2') + sel('rule', 'Ties', { gte: 'Ties win (more than or equal)', gt: 'Must have more' }, l.rule || 'gte', 'span2') +
+        f('handicap', 'Head start for your side (optional)', l.handicap || '', 'type="number" step="0.5"', 'span2') + perSel +
+        `<div class="fld span4" style="font-size:12px;color:var(--muted)">If a player is on a different team, add it in parentheses, e.g. "Justin Jefferson (Minnesota Vikings)".</div>`;
+    } else if (l.type === 'combo') {
+      body = ta('players_txt', 'Players (one per line)', l.players, 'span4') + teamF('Team') + oppF +
+        sel('stat', 'Stat', statsFor(l.sport), l.stat, 'span2') + sel('mode', 'Needs', { atleast: 'At least (X+)', over: 'Over', under: 'Under' }, l.mode || 'atleast', 'span2') +
+        f('line', 'Combined number', l.line, 'type="number" step="0.5"', 'span2') + perSel;
+    } else if (l.type === 'leader') {
+      body = f('player', 'Player', l.player, '', 'span2') + sel('stat', 'Stat', statsFor(l.sport), l.stat, 'span2') + teamF("Player's team") + oppF +
+        ta('rivals_txt', 'Against these players (leave empty = everyone in the game)', l.rivals, 'span4') + perSel;
+    } else if (l.type === 'prop') {
       body = f('player', 'Player', l.player, '', 'span2') + sel('stat', 'Stat', statsFor(l.sport), l.stat, 'span2') +
         teamF("Player's team") + oppF +
         sel('mode', 'Needs', { atleast: 'At least (X+)', over: 'Over', under: 'Under' }, l.mode || 'atleast', 'span2') +
-        f('line', 'Number', l.line, 'type="number" step="0.5"', 'span2');
+        f('line', 'Number', l.line, 'type="number" step="0.5"', 'span2') + perSel;
     } else if (l.type === 'spread') {
       body = teamF('Team you bet on') + oppF + f('line', 'Spread (e.g. -5.5)', l.line, 'type="number" step="0.5"', 'span2') + f('odds', 'Odds (optional)', l.odds, 'type="number"', 'span2');
     } else if (l.type === 'moneyline') {
@@ -1404,13 +1618,15 @@ function openEditor(ticket, opts = {}) {
         const ev = inp.tagName === 'SELECT' ? 'onchange' : 'oninput';
         inp[ev] = () => {
           let v = inp.value;
-          if (k === 'line' || k === 'odds') v = v === '' ? null : +v;
+          if (k === 'line' || k === 'odds' || k === 'handicap') v = v === '' ? null : +v;
           if (k === 'manual') v = v || undefined;
+          if (k.endsWith('_txt')) { l[k.slice(0, -4)] = textToUnits(v); return; }
           l[k] = v;
           if (k === 'sport') { if (!statsFor(v)[l.stat]) l.stat = v === 'nfl' ? 'rushingYards' : 'points'; draw(); }
           if (k === 'type') {
-            if (v === 'spread' || v === 'moneyline') l.mode = null;
-            else if (v === 'prop') l.mode = l.mode || 'atleast';
+            if (v === 'spread' || v === 'moneyline' || v === 'matchup' || v === 'leader') l.mode = null;
+            else if (v === 'prop' || v === 'combo') l.mode = l.mode || 'atleast';
+            if (MULTI.has(v) && !statsFor(l.sport)[l.stat]) l.stat = l.sport === 'nfl' ? 'receivingYards' : 'points';
             else l.mode = l.mode === 'under' ? 'under' : 'over';
             draw();
           }
@@ -1425,14 +1641,16 @@ function openEditor(ticket, opts = {}) {
   $('#edSave', m).onclick = () => {
     const err = [];
     if (!t.legs.length) err.push('Add at least one leg.');
-    t.legs.forEach((l, i) => { const p = legProblems(l); if (p.length) err.push(`Leg ${i + 1} is missing: ${p.join(', ')}.`); });
+    t.legs.forEach((l, i) => { if (MULTI.has(l.type)) fillUnitTeams(l); const p = legProblems(l); if (p.length) err.push(`Leg ${i + 1} is missing: ${p.join(', ')}.`); });
     if (!(+t.risk > 0)) err.push('Enter the wager.');
     if (err.length) { $('#edErr', m).textContent = err[0]; return; }
     t.risk = +t.risk; t.toWin = +t.toWin || 0;
     for (const l of t.legs) {
+      if (MULTI.has(l.type)) fillUnitTeams(l);
       const o = origLegs.get(l.id);
-      if (!o || TRACK_KEYS.some(k => String(o[k] ?? '') !== String(l[k] ?? ''))) {
-        delete l.eventId; delete l.finalDone; delete l.game; l.result = 'pending'; l.value = 0; l.note = '';
+      if (!o || defKey(o) !== defKey(l)) {
+        delete l.eventId; delete l.finalDone; delete l.game; l.result = 'pending'; l.value = 0; l.value2 = 0; l.note = '';
+        legUnits(l).forEach(u => { delete u.eventId; u.value = 0; });
       }
       if (!l.manual) delete l.manual;
     }
