@@ -299,6 +299,10 @@ const NFL_STATS = {
   rushingTDs: 'Rushing TDs', longestRush: 'Longest Rush', receptions: 'Receptions', receivingYards: 'Receiving Yards',
   receivingTDs: 'Receiving TDs', longestReception: 'Longest Reception', rushRecYards: 'Rush + Rec Yards',
   passRushYards: 'Pass + Rush Yards', anytimeTD: 'Touchdowns (rush/rec/return)',
+  kickingPoints: 'Kicking Points', fieldGoalsMade: 'Field Goals Made', extraPointsMade: 'Extra Points Made',
+  longestPass: 'Longest Completion', shortestPass: 'Shortest Completion', shortestRush: 'Shortest Rush',
+  shortestReception: 'Shortest Reception', longestFG: 'Longest Field Goal Made', shortestFG: 'Shortest Field Goal Made',
+  longestPunt: 'Longest Punt', shortestPunt: 'Shortest Punt',
 };
 const BB_STATS = {
   points: 'Points', rebounds: 'Rebounds', assists: 'Assists', threes: '3-Pointers Made', steals: 'Steals',
@@ -727,6 +731,9 @@ const NFL_CALC = {
   longestReception: g => g('receiving', 'longReception', 'LONG'),
   rushRecYards: g => NFL_CALC.rushingYards(g) + NFL_CALC.receivingYards(g),
   passRushYards: g => NFL_CALC.passingYards(g) + NFL_CALC.rushingYards(g),
+  fieldGoalsMade: g => g('kicking', 'fieldGoalsMade/fieldGoalAttempts', 'FG', 0),
+  extraPointsMade: g => g('kicking', 'extraPointsMade/extraPointAttempts', 'XP', 0),
+  kickingPoints: g => { const p = g('kicking', 'totalKickingPoints', 'PTS'); return p || (NFL_CALC.fieldGoalsMade(g) * 3 + NFL_CALC.extraPointsMade(g)); },
   anytimeTD: g => NFL_CALC.rushingTDs(g) + NFL_CALC.receivingTDs(g) + g('kickReturns', 'kickReturnTouchdowns', 'TD') + g('puntReturns', 'puntReturnTouchdowns', 'TD'),
 };
 const BB_CALC = {
@@ -743,7 +750,63 @@ const BB_CALC = {
   ra: g => BB_CALC.rebounds(g) + BB_CALC.assists(g),
   stocks: g => BB_CALC.steals(g) + BB_CALC.blocks(g),
 };
+/* ---------- single-play stats (longest / shortest) from ESPN play-by-play ---------- */
+const PLAY_STATS = { longestPass: ['pass', 'max'], shortestPass: ['pass', 'min'], shortestRush: ['rush', 'min'], shortestReception: ['rec', 'min'],
+  longestFG: ['fg', 'max'], shortestFG: ['fg', 'min'], longestPunt: ['punt', 'max'], shortestPunt: ['punt', 'min'] };
+const isShortest = st => /^shortest/.test(st || '');
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function playNamePattern(full) {
+  const toks = String(full || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().split(/\s+/).filter(t => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(t));
+  if (toks.length < 2) return null;
+  const rest = toks.slice(1).join(' ');
+  // ESPN writes "J.Gibbs", "Am.St. Brown", "T.Hockenson"
+  return `\\b${reEsc(toks[0][0])}[A-Za-z]*\\.\\s?${reEsc(rest).replace(/\\\./g, '\\.?').replace(/ /g, '\\s?')}\\b`;
+}
+function playValues(sum, player, role) {
+  const pat = playNamePattern(player);
+  if (!pat || !sum || !sum.drives) return [];
+  const plays = [...(sum.drives.previous || []).flatMap(d => d.plays || []), ...((sum.drives.current && sum.drives.current.plays) || [])];
+  const seen = new Set(), out = [];
+  const start = new RegExp('^' + pat, 'i'), toRe = new RegExp('\\bto\\s+' + pat, 'i');
+  for (const pl of plays) {
+    if (!pl || seen.has(pl.id)) continue; seen.add(pl.id);
+    const type = (pl.type && pl.type.text) || '';
+    const text = String(pl.text || '');
+    if (/no play/i.test(text) || /two-point|2pt/i.test(type)) continue;
+    const body = text.replace(/^(\s*\([^)]*\)\s*)+/, '');
+    const yds = typeof pl.statYardage === 'number' ? pl.statYardage : (() => { const m = text.match(/for (-?\d+) yards?/i); return m ? +m[1] : /no gain/i.test(text) ? 0 : null; })();
+    let v = null;
+    if (role === 'rush' && /^Rush/i.test(type) && start.test(body)) v = yds;
+    else if ((role === 'rec' || role === 'pass') && /^(Pass Reception|Passing Touchdown)/i.test(type)) {
+      if (role === 'rec' && toRe.test(text)) v = yds;
+      if (role === 'pass' && new RegExp('^' + pat + '\\s+pass', 'i').test(body)) v = yds;
+    }
+    else if (role === 'fg' && /^Field Goal Good/i.test(type) && new RegExp('^' + pat + '\\s+\\d+\\s+yard', 'i').test(body)) {
+      const m = body.match(/(\d+)\s+yard field goal/i); v = m ? +m[1] : yds;
+    }
+    else if (role === 'punt' && /^Punt/i.test(type) && new RegExp('^' + pat + '\\s+punts', 'i').test(body)) {
+      const m = body.match(/punts\s+(-?\d+)\s+yards?/i); v = m ? +m[1] : null;
+    }
+    if (v !== null && !isNaN(v)) out.push(v);
+  }
+  return out;
+}
+function extremeEval(l, v, final) {
+  const L = +l.line;
+  if (v === null || v === undefined) return final ? 'void' : 'live';
+  if (!isShortest(l.stat)) return propEval(l, v, final);
+  // a "shortest" number can only go down as the game goes on
+  if (l.mode === 'under') { if (v < L) return 'hit'; return final ? (v === L ? 'push' : 'lost') : 'live'; }
+  if (l.mode === 'atleast') { if (v < L) return 'lost'; return final ? 'hit' : 'live'; }
+  if (v < L) return 'lost';
+  return final ? (v > L ? 'hit' : 'push') : 'live';
+}
 function playerStat(sum, l) {
+  if (l.sport === 'nfl' && PLAY_STATS[l.stat]) {
+    const [role, agg] = PLAY_STATS[l.stat];
+    const vals = playValues(sum, l.player, role);
+    return { found: true, value: vals.length ? (agg === 'max' ? Math.max(...vals) : Math.min(...vals)) : null, plays: vals.length };
+  }
   const teams = (sum && sum.boxscore && sum.boxscore.players) || [];
   const entries = [];
   for (const tm of teams) for (const g of tm.statistics || []) for (const a of g.athletes || []) {
@@ -804,7 +867,8 @@ function evalLeg(l, ev, sum) {
         if (r.unknownStat) l.note = 'Unrecognized stat — edit this bet to pick one';
         else if (r.dnp && final) l.note = 'Listed as did not play — your book may void this leg';
       }
-      l.result = propEval(l, l.value, final);
+      l.result = extremeEval(l, l.value, final);
+      if (l.result === 'void') l.note = 'No qualifying play by this player — books usually void this leg';
       if (final) l.finalDone = true;
       break;
     }
@@ -1107,6 +1171,15 @@ function legRightSide(l, res) {
     return `<div class="big" ${!started ? 'style="color:var(--faint)"' : ''}>${a}<span style="color:var(--faint);font-weight:600"> – </span>${b}</div><div class="small">${sub}</div>`;
   }
   if (l.type === 'combo') return legRightSide({ ...l, type: 'prop' }, res);
+  if (l.type === 'prop' && (isShortest(l.stat) || PLAY_STATS[l.stat])) {
+    const has = l.value !== null && l.value !== undefined;
+    const v = has ? l.value : '—';
+    const L = +l.line;
+    const small = res === 'hit' ? 'Hit' : res === 'lost' ? 'Missed' : res === 'push' ? 'Push' : res === 'void' ? 'Void' : !started ? 'Not started'
+      : !has ? 'No play yet' : !isShortest(l.stat) ? (l.mode === 'under' ? `${+(L - v).toFixed(1)} cushion` : `${+(meterTarget(l) - v).toFixed(1)} to go`)
+      : l.mode === 'under' ? `needs one under ${L}` : `${+(v - L).toFixed(1)} above the line`;
+    return `<div class="big" ${!has ? 'style="color:var(--faint)"' : ''}>${v}</div><div class="small">${small}</div>`;
+  }
   if (l.type === 'prop') {
     const v = l.value || 0;
     if (res === 'hit') return `<div class="big">${v}</div><div class="small">Hit</div>`;
@@ -1180,7 +1253,7 @@ function legHtml(l, compact) {
     </div>
   </div>`;
   }
-  const showMeter = !compact && l.type === 'prop';
+  const showMeter = !compact && l.type === 'prop' && !isShortest(l.stat);
   const sport = SPORTS[l.sport] ? SPORTS[l.sport].label : '';
   return `<div class="leg r-${res}">
     <div class="rail"><span class="dot">${ICON[res] || ''}</span></div>
@@ -1392,7 +1465,7 @@ Each LEG:
 - "team": FULL team name, e.g. "San Francisco 49ers", "Duke Blue Devils". For a prop: the player's team. For spread/moneyline/teamtotal: the team bet on. For total: either team in the game.
 - "opp": FULL name of the opposing team in that game, or null if it truly can't be determined. Use every leg and ticket in the screenshot to work out matchups — e.g. "(SF @ NYG)" in one ticket tells you a 49ers player's opponent is the New York Giants in other tickets too.
 - "stat" (props only), one of:
-  NFL: passingYards, passingTDs, completions, passAttempts, interceptions, rushingYards, rushingAttempts, rushingTDs, longestRush, receptions, receivingYards, receivingTDs, longestReception, rushRecYards, passRushYards, anytimeTD
+  NFL: passingYards, passingTDs, completions, passAttempts, interceptions, rushingYards, rushingAttempts, rushingTDs, longestRush, receptions, receivingYards, receivingTDs, longestReception, rushRecYards, passRushYards, anytimeTD, kickingPoints (field goals ×3 + extra points), fieldGoalsMade, extraPointsMade, longestPass (longest completion), shortestPass, shortestRush, shortestReception, longestFG, shortestFG, longestPunt, shortestPunt (longest/shortest = a single play, not a total)
   Basketball: points, rebounds, assists, threes, steals, blocks, turnovers, pra, pr, pa, ra, stocks
 - "mode": "atleast" for lines written like "54+", "over" for "Over X", "under" for "Under X". null for spread/moneyline. An anytime touchdown scorer is stat "anytimeTD", mode "atleast", line 1.
 - "line": number. "54+" -> 54. "Over 56.5" -> 56.5. Spread: the handicap from the backed team's side, e.g. -5.5. Moneyline: null.
